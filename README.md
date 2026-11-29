@@ -3,6 +3,13 @@
 App web para registrar gimnasio, fútbol, HIIT, calistenia y movilidad, con alternativas cuando una máquina está ocupada.
 Funciona sin conexión y se puede instalar en el celular como una app.
 
+## Novedades (v5)
+
+- **🔥 Calorías**: perfil (peso, altura, edad, sexo, actividad, objetivo), meta diaria que sube los días que entrenas, registro de comidas y proteína, gráfica de peso con tendencia. Al terminar una sesión puedes anotar las calorías de tu reloj.
+- **Progresión**: 1RM estimado, aviso de récords al guardar y sugerencia de semana de descarga.
+- **📤 Compartir rutina**: desde *Rutinas* → *Compartir por WhatsApp*. Quien abre el enlace puede guardarla con un toque.
+- **Pliometría**: nuevo grupo de ejercicios y enfoque en el generador (se coloca antes de la fuerza).
+
 ## Archivos que hay que publicar
 
 ```
