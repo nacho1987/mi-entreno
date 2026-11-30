@@ -3,6 +3,11 @@
 App web para registrar gimnasio, fútbol, HIIT, calistenia y movilidad, con alternativas cuando una máquina está ocupada.
 Funciona sin conexión y se puede instalar en el celular como una app.
 
+## Novedades (v10)
+
+- **📊 Balance semanal** (en Plan semanal): suma las series de fuerza por grupo muscular de las rutinas que asignaste a la semana, con la referencia de ~10–20 series por grupo y el equilibrio empuje/tirón.
+- **🧮 Calculadora de discos** (dentro de la sesión, botón «Discos»): cuántos discos poner por lado según tu barra y los discos que tienes.
+
 ## Novedades (v9)
 
 - **🧠 Generador con criterio de entrenador**: eliges enfoque, **objetivo** (fuerza, hipertrofia, potencia, salud) y **nivel**. Cada rutina se arma por papeles: primero el ejercicio principal compuesto, después los secundarios y al final los accesorios; no repite ejercicios y varía el equipo.
