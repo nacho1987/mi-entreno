@@ -212,6 +212,40 @@ function defaultsFor(p){
 // valores por defecto de un ejercicio concreto (algunos tienen sus propias reps)
 const defs = x => ({...defaultsFor(x.p), ...(x.r ? {reps:x.r} : {})});
 
+/* ---------- criterio de entrenador: qué papel juega cada ejercicio ---------- */
+// Nivel de exigencia: 1 = principal (compuesto pesado, va primero) · 2 = secundario · 3 = aislamiento / accesorio
+const T1N = ['Press banca con barra','Press banca con mancuernas','Press inclinado con mancuernas','Press inclinado con barra','Press militar con barra','Press de hombro con mancuernas','Remo con barra','Remo T / landmine','Remo con mancuerna a una mano','Remo con pecho apoyado (mancuernas)','Dominadas','Dominadas supinas (chin-up)','Jalón al pecho','Sentadilla con barra','Sentadilla frontal','Prensa de piernas','Hack squat','Peso muerto','Peso muerto rumano','Peso muerto rumano con mancuernas'];
+const T3N = ['Pec deck / contractor','Cruce de poleas','Aperturas con mancuernas','Pullover en polea alta','Pullover con mancuerna','Jalón a una mano','Extensión de cuádriceps','Sentadilla sissy','Curl femoral tumbado','Curl femoral sentado','Abducción en máquina','Abducción con banda','Patada de glúteo en polea','Puente de glúteo'];
+// Dificultad técnica: 1 = guiado / fácil de aprender · 3 = técnico o exigente (el resto es 2)
+const L1N = ['Sentadilla goblet','Sentadilla goblet con kettlebell','Prensa de piernas','Press de pecho en máquina','Press de hombro en máquina','Remo en máquina','Remo en polea baja','Jalón al pecho','Dominadas asistidas en máquina','Peso muerto rumano con mancuernas','Hip thrust con mancuerna','Hip thrust en máquina','Puente de glúteo','Zancadas con mancuernas','Step-up al banco','Plancha','Dead bug','Bird dog','Pallof press','Pallof press con banda','Press banca con mancuernas','Press de hombro con mancuernas','Remo con pecho apoyado (mancuernas)','Remo con mancuerna a una mano','Flexiones con banda','Sentadilla con peso corporal','Press banca en Smith','Sentadilla en Smith','Curl femoral sentado','Curl femoral tumbado','Remo con banda','Jalón con banda','Puente de isquios a una pierna','Salto vertical (CMJ)','Slam de balón medicinal','Lanzamiento de balón medicinal sobre la cabeza','Pogo jumps (saltos cortos de tobillo)'];
+const L3N = ['Sentadilla pistol (asistida)','Sentadilla sissy','Curl nórdico','Curl nórdico (prevención isquios)','Buenos días','Flexiones en pino (asistidas)','Dominadas','Dominadas supinas (chin-up)','Fondos en paralelas','Sentadilla frontal','Peso muerto a una pierna','Rueda abdominal','Elevación de piernas colgado','Hollow hold','Salto en profundidad (drop jump)','Bounding (zancadas largas)','Zancada con salto alternada','Salto a una pierna','Flexiones pliométricas (despegue de manos)','Saltos de vallas o conos','Plancha Copenhague','Plancha Copenhague (aductores)'];
+// Función dentro del patrón: core (ext = anti-extensión, rot = anti-rotación, lat = anti-flexión lateral / cargas), hombro (side = lateral, rear = posterior),
+// movilidad (low/up/all = calentamiento por zona, cool = estática para el final), saltos (v vertical, h horizontal, u unilateral, a tobillo/rigidez, t lanzamientos)
+const SUBS = {
+  ext:['Plancha','Hollow hold','Rueda abdominal','Dead bug','Plancha con toque de hombro'],
+  rot:['Pallof press','Pallof press con banda','Bird dog','Leñador en polea','Russian twist'],
+  lat:['Plancha lateral','Plancha Copenhague','Paseo del granjero','Paseo de maleta (una mano)','Paseo del granjero con kettlebell'],
+  flex:['Crunch','V-ups','Elevación de piernas tumbado','Elevación de piernas colgado','Crunch en polea','Crunch en máquina'],
+  side:['Elevaciones laterales con mancuernas','Elevaciones laterales en polea','Elevaciones laterales en máquina'],
+  rear:['Face pull','Face pull con banda','Pájaros con mancuernas','Pec deck inverso','Y-raise en banco inclinado'],
+  low:['90/90 de cadera','Movilidad de tobillo (rodilla a pared)','Rotaciones de cadera (CARs)','Cossack squat','Puente de glúteo con pausa'],
+  up:['Gato-camello','Apertura torácica en cuadrupedia','Dislocaciones de hombro con banda'],
+  all:["World's greatest stretch"],
+  cool:['Sentadilla profunda sostenida','Estiramiento de flexor de cadera','Colgarse de la barra'],
+  v:['Salto vertical (CMJ)','Salto al cajón','Salto en profundidad (drop jump)','Sentadilla con salto','Saltos tuck (rodillas al pecho)'],
+  h:['Salto en largo (broad jump)','Bounding (zancadas largas)','Zancada con salto alternada'],
+  u:['Salto a una pierna','Saltos laterales (skater)'],
+  a:['Pogo jumps (saltos cortos de tobillo)','Saltos de vallas o conos'],
+  t:['Slam de balón medicinal','Lanzamiento rotacional de balón medicinal','Lanzamiento de balón medicinal sobre la cabeza','Flexiones pliométricas (despegue de manos)'],
+  ham:['Curl nórdico (prevención isquios)','Puente de isquios a una pierna'],
+  add:['Plancha Copenhague (aductores)']
+};
+const idSet = l => new Set(l.map(slug)), T1S = idSet(T1N), T3S = idSet(T3N), L1S = idSet(L1N), L3S = idSet(L3N), SUB = {};
+Object.entries(SUBS).forEach(([s, l]) => l.forEach(n => SUB[slug(n)] = s));
+const tierOf = x => T1S.has(x.id) ? 1 : T3S.has(x.id) || ['lat','bi','tri','calf'].includes(x.p) ? 3 : 2;
+const lvlOf = x => L1S.has(x.id) ? 1 : L3S.has(x.id) ? 3 : 2;
+const subOf = x => SUB[x.id];
+
 /* ---------- bloques de una rutina ---------- */
 const BLK = {warm:{n:'Calentamiento', i:'🔥'}, pow:{n:'Potencia / pliometría', i:'⚡'}, str:{n:'Fuerza · parte principal', i:'🏋️'},
   circ:{n:'Circuito / HIIT', i:'🔁'}, cool:{n:'Vuelta a la calma', i:'🧘'}};
@@ -601,6 +635,7 @@ function vEdit(){
   const d = draft;
   return `<h2>${isSaved() ? 'Editar' : 'Nueva'} rutina</h2>
     ${d.gen ? `<button class="btn ghost full" onclick="doGen()">🎲 Otra combinación</button>` : ''}
+    ${d.why ? `<details class="card" style="margin:8px 0"><summary style="cursor:pointer;font-weight:600">🧠 Por qué esta rutina</summary>${d.why.split('\n').map(l => `<p class="muted" style="margin:6px 0">${esc(l)}</p>`).join('')}</details>` : ''}
     <p class="last" style="font-size:14px" id="estm">⏱ Duración estimada: ~${Math.round(estMin(d.items, d.circ))} min</p>
     <label>Nombre<input class="inp" value="${esc(d.name)}" oninput="draft.name=this.value"></label>
     <label>Tipo<select class="inp" onchange="draft.type=this.value">${['gym','futbol','cali','mob','hiit','otro'].map(k => `<option value="${k}" ${k === d.type ? 'selected' : ''}>${TYPES[k].i} ${TYPES[k].n}</option>`).join('')}</select></label>` +
@@ -669,27 +704,43 @@ function saveDraft(start){
 function delRoutine(){ if (confirm('¿Eliminar la rutina «' + draft.name + '»?')) { S.routines = S.routines.filter(r => r.id !== draft.id); save(); go('rut'); } }
 
 /* ---------- GENERADOR ---------- */
-// [nombre, patrones cuando va solo, patrones cuando se combina con otro enfoque, orden dentro de la rutina]
+// Cada enfoque es una plantilla de «ranuras»: patrón[:función][nivel de exigencia]. Ej.: 'sq1' = sentadilla principal, 'lat:rear3' = hombro posterior accesorio.
+// Van en el orden en que las pondría un entrenador: lo más pesado y complejo primero, los accesorios al final.
+// [nombre, ranuras cuando va solo, ranuras cuando se combina con otro enfoque, orden dentro de la rutina]
 const GEN = {
-  full:  ['Full body',          ['sq','eh','hi','th','ev','tv','un','lat','core'], null, 1],
-  torso: ['Torso',              ['eh','th','ev','tv','lat','bi','tri'], null, 1],
-  pierna:['Pierna',             ['sq','hi','un','gl','calf','core'], ['sq','hi','un','gl','calf'], 1],
-  empuje:['Empuje (pecho, hombro y tríceps)',           ['eh','ev','eh','lat','tri'], null, 1],
-  tiron: ['Tirón (espalda y bíceps)',           ['tv','th','th','lat','bi'], null, 1],
-  futbol:['Fútbol en el parque', ['fwarm','fwarm','fwarm','ftec','ftec','ftec','fvel','fvel','fres','fprev','fprev'], ['fwarm','fwarm','ftec','ftec','fvel','fprev'], 1],
-  prefut:['Fuerza para fútbol', ['sq','hi','un','gl','calf','core'], ['sq','hi','un','gl','calf'], 1],
-  cali:  ['Calistenia',         ['tv','eh','sq','th','un','core'], ['tv','eh','sq','th','un'], 1],
-  core:  ['Core',               ['core','core','core','core','core','core','core'], ['core','core','core','core'], 2],
-  hiit:  ['Circuito HIIT',      ['cond','sq','eh','cond','core','cond'], ['cond','cond','cond','core'], 3],
+  full:  ['Full body',          ['sq1','eh1','th1','hi1','ev2','tv2','un2','lat:rear3','core:rot'], null, 1],
+  torso: ['Torso',              ['eh1','th1','ev2','tv1','lat:rear3','tri3','bi3'], null, 1],
+  pierna:['Pierna',             ['sq1','hi1','un2','gl2','hi3','calf3','core:lat'], ['sq1','hi1','un2','gl2','calf3'], 1],
+  empuje:['Empuje (pecho, hombro y tríceps)',           ['eh1','ev2','eh2','lat:side3','tri3','tri3'], null, 1],
+  tiron: ['Tirón (espalda y bíceps)',           ['tv1','th1','th2','lat:rear3','bi3','bi3'], null, 1],
+  futbol:['Fútbol en el parque', ['fwarm','fwarm','fwarm','ftec','ftec','ftec','fvel','fvel','fres','fprev:ham','fprev:add'], ['fwarm','fwarm','ftec','ftec','fvel','fprev:ham'], 1],
+  prefut:['Fuerza para fútbol', ['sq1','hi1','un2','gl2','fprev:ham','fprev:add','calf3','core:lat'], ['sq1','hi1','un2','fprev:ham','calf3'], 1],
+  cali:  ['Calistenia',         ['tv1','eh1','sq1','th1','un2','core:ext'], ['tv1','eh1','sq1','th1','un2'], 1],
+  core:  ['Core',               ['core:ext','core:rot','core:lat','core:flex','core:ext','core:rot'], ['core:ext','core:rot','core:lat'], 2],
+  hiit:  ['Circuito HIIT',      ['cond','sq2','eh2','cond','core:ext','cond'], ['cond','cond','cond','core:ext'], 3],
   mob:   ['Movilidad',          ['mob','mob','mob','mob','mob','mob','mob','mob'], ['mob','mob','mob','mob','mob'], 0],
-  plio:  ['Pliometría',         ['plio','plio','plio','plio','plio'], ['plio','plio','plio'], 0.5]
+  plio:  ['Pliometría',         ['plio:v','plio:h','plio:u','plio:t','plio:a'], ['plio:v','plio:h','plio:u'], 0.5]
 };
-var gen = {fs:['full'], eq:Object.keys(EQ), min:0, ss:false, wu:true, pw:false, fin:false, cool:false};
+const STRF = ['full','torso','pierna','empuje','tiron','prefut','cali'];              // enfoques de fuerza (llevan objetivo y RPE)
+const STRP = ['eh','ev','th','tv','sq','hi','un','gl','lat','bi','tri','calf'];       // patrones que se prescriben según el objetivo
+// Prescripción por objetivo y nivel de exigencia del ejercicio: [series, repeticiones, descanso (s), RPE]
+const GOAL = {
+  fza:{n:'Fuerza', d:'cargas altas, pocas repeticiones y descansos largos', t1:[4,'4-6',180,8], t2:[3,'6-8',120,8], t3:[2,'8-12',75,8]},
+  hip:{n:'Hipertrofia', d:'volumen moderado, repeticiones medias y control en la bajada', t1:[3,'6-10',120,8], t2:[3,'8-12',90,8], t3:[3,'10-15',60,9]},
+  pot:{n:'Potencia (deporte)', d:'cargas altas moviéndolas con intención explosiva, más saltos', t1:[4,'3-5',150,8], t2:[3,'5-6',120,7], t3:[2,'8-10',75,7]},
+  sal:{n:'Salud y forma', d:'constancia y buena técnica, con un volumen que puedas sostener', t1:[3,'8-10',90,7], t2:[2,'10-12',75,7], t3:[2,'12-15',60,7]}
+};
+const LVN = {1:'Principiante', 2:'Intermedio', 3:'Avanzado'};
+var gen = {fs:['full'], eq:Object.keys(EQ), min:0, ss:false, wu:true, pw:false, fin:false, cool:false, goal:'hip', lvl:2};
 function openGen(){ gen.eq = Object.keys(EQ).filter(hasEq); modal(`<h3>⚡ Generar rutina</h3><div id="gbody"></div>`); genBody(); }
+function togFocus(k){ togArr(gen.fs, k); if (k === 'prefut' && gen.fs.includes(k)) gen.goal = 'pot'; genBody(); }
 function genBody(){
   $('#gbody').innerHTML = `<label>Enfoque (puedes elegir varios para combinarlos)</label><div class="chips">${Object.entries(GEN).map(([k, [n]]) =>
-      `<button class="chip ${gen.fs.includes(k) ? 'on' : ''}" onclick="togArr(gen.fs,'${k}');genBody()">${n}</button>`).join('')}</div>
+      `<button class="chip ${gen.fs.includes(k) ? 'on' : ''}" onclick="togFocus('${k}')">${n}</button>`).join('')}</div>
     ${gen.fs.length > 1 ? `<p class="muted">Orden: ${sortedFs().map(f => GEN[f][0]).join(' → ')}</p>` : ''}
+    <label>Objetivo</label><div class="chips">${Object.entries(GOAL).map(([k, g]) => `<button class="chip ${gen.goal === k ? 'on' : ''}" onclick="gen.goal='${k}';genBody()">${g.n}</button>`).join('')}</div>
+    <p class="muted">${GOAL[gen.goal].d[0].toUpperCase() + GOAL[gen.goal].d.slice(1)}.</p>
+    <label>Tu nivel</label><div class="chips">${Object.entries(LVN).map(([k, n]) => `<button class="chip ${gen.lvl == k ? 'on' : ''}" onclick="gen.lvl=${k};genBody()">${n}</button>`).join('')}</div>
     <label>Equipo disponible ahora (toca para quitar) · <a class="link" style="cursor:pointer" onclick="openGym()">🏠 Mi gimnasio</a></label><div class="chips">${Object.entries(EQ).map(([k, v]) => `<button class="chip ${gen.eq.includes(k) ? 'on' : 'off'}" onclick="togArr(gen.eq,'${k}');genBody()">${v}</button>`).join('')}</div>
     <label>¿Cuánto tiempo tienes?</label><div class="chips">${[0, 30, 45, 60, 75, 90].map(m => `<button class="chip ${gen.min === m ? 'on' : ''}" onclick="gen.min=${m};genBody()">${m ? m + ' min' : 'Sin límite'}</button>`).join('')}</div>
     <label>Estructura por bloques</label><div class="chips">
@@ -701,58 +752,118 @@ function genBody(){
     <button class="btn full" onclick="doGen()" ${gen.fs.length ? '' : 'disabled style="opacity:.4"'}>Generar</button>`;
 }
 const sortedFs = () => [...gen.fs].sort((a, b) => GEN[a][3] - GEN[b][3]);
+// series, repeticiones, descanso y RPE de un ejercicio según el objetivo, su papel en la rutina y tu nivel
+function prescribe(x, tier, f){
+  const d = defs(x);
+  if (!STRP.includes(x.p)) return d;
+  let [sets, reps, rest, rpe] = GOAL[gen.goal]['t' + tier];
+  if (f === 'cali') { reps = ['5-8', '8-12', '12-15'][tier - 1]; rest = tier === 1 ? 120 : 90; rpe = 8; }
+  if (gen.lvl === 1) { sets = Math.min(sets, tier === 1 ? 3 : 2); rpe = Math.min(rpe, 7); }   // principiantes: menos volumen y más margen
+  if ((x.p === 'un' || /una mano|a una pierna/i.test(x.n)) && !/lado/.test(reps)) reps += ' por lado';
+  return {sets, reps, rest, rpe};
+}
 function doGen(){
   if (!gen.fs.length) return;
-  const fs = sortedFs(), combo = fs.length > 1, used = new Set(), items = [];
-  const baseEq = gen.eq.length ? gen.eq : Object.keys(EQ);
-  // elige un ejercicio del patrón p (sin repetir) y lo añade con sus valores
-  const add = (p, eq, f, extra = {}) => {
-    const free = x => x.p === p && !used.has(x.id), notBan = x => !S.gym.ban.includes(x.id);
-    let c = allEx().filter(x => free(x) && eq.includes(x.e) && notBan(x));
-    if (!c.length) c = allEx().filter(x => free(x) && notBan(x));
-    if (!c.length) c = allEx().filter(free);
-    if (!c.length) return;
-    // en core y movilidad, evitar repetir la misma familia (p. ej. dos "Plancha" o dos "Paseo")
+  const fs = sortedFs(), combo = fs.length > 1, used = new Set(), items = [], goal = gen.goal, lvl = gen.lvl;
+  const baseEq = gen.eq.length ? gen.eq : Object.keys(EQ), has = f => fs.includes(f), tierTok = t => +(t.match(/(\d)$/) || [0, 0])[1];
+  const wuEq = ['pc','banda'].filter(e => baseEq.includes(e)), hiEq = baseEq.filter(e => ['pc','manc','kb','banda','med'].includes(e));
+  // peso de cada dificultad técnica según el nivel: el principiante no recibe movimientos técnicos
+  const WT = {1:{1:3, 2:2, 3:0}, 2:{1:1, 2:3, 3:1}, 3:{1:.5, 2:2, 3:2}}[lvl];
+  const pickW = c => { const w = c.map(x => WT[lvlOf(x)]), tot = w.reduce((a, b) => a + b, 0); if (!tot) return c[Math.floor(Math.random() * c.length)];
+    let r = Math.random() * tot; for (let i = 0; i < c.length; i++) { r -= w[i]; if (r <= 0) return c[i]; } return c[c.length - 1]; };
+  // rellena una ranura: elige el ejercicio adecuado a su papel, sin repetir y respetando equipo y nivel
+  const add = (tok, eq, f, extra = {}) => {
+    const [, p, sub, tr] = tok.match(/^([a-z]+)(?::([a-z]+))?(\d)?$/);
+    let c = allEx().filter(x => x.p === p && !used.has(x.id) && !S.gym.ban.includes(x.id) && eq.includes(x.e));
+    if (lvl === 1) c = c.filter(x => lvlOf(x) < 3);   // el principiante nunca recibe movimientos de dificultad alta
+    if (sub) { const s = c.filter(x => subOf(x) === sub); if (s.length || p === 'mob') c = s; }
+    if (tr) for (const t of [+tr, +tr + 1, +tr - 1, +tr + 2, +tr - 2]) { const s = c.filter(x => tierOf(x) === t); if (s.length) { c = s; break; } }
+    // en un mismo patrón, que el segundo ejercicio use otro equipo (barra + mancuernas, p. ej.)
+    const pe = items.filter(i => exById(i.exId).p === p).map(i => exById(i.exId).e), dv = c.filter(x => !pe.includes(x.e)); if (dv.length) c = dv;
+    // en core, movilidad, saltos, cardio y fútbol, evitar repetir la misma familia (dos «Plancha», dos «Paseo»…)
     if (p === 'core' || p === 'mob' || p === 'plio' || p === 'cond' || p[0] === 'f') {
       const fam = x => norm(x.n).split(' ')[0], seen = new Set(items.map(i => fam(exById(i.exId))));
       const varied = c.filter(x => !seen.has(fam(x)));
       if (varied.length) c = varied;
     }
-    const x = c[Math.floor(Math.random() * c.length)]; used.add(x.id);
-    const d = defs(x);
-    if (f === 'hiit') Object.assign(d, {sets:3, reps:'40s', rest:20});
+    if (!c.length) return;
+    const x = pickW(c); used.add(x.id);
+    const tt = +tr || tierOf(x);
+    const d = f === 'hiit' ? {...defs(x), sets:3, reps:'40s', rest:20} : prescribe(x, tt, f);
     if (f === 'prefut' && p === 'calf') d.reps = '15-20';
+    if (p === 'plio' && lvl === 1) d.sets = 2;
     let b = blockOf(p);
     if (f === 'hiit') b = 'circ';
     if (f === 'mob' && !combo) b = 'str';           // rutina solo de movilidad: es la parte principal
-    items.push({exId:x.id, ...d, b, ...extra});
+    const q = STRP.includes(p) ? (sub === 'rear' ? 2 : tt) : 0;   // prioridad: si falta tiempo, se quita primero lo de q más alto
+    items.push({exId:x.id, ...d, b, ...(q ? {q} : {}), ...extra});
   };
-  const has = f => fs.includes(f);
-  // bloques opcionales
-  if (gen.wu && !has('mob') && !has('futbol')) ['mob','mob','mob'].forEach(p => add(p, ['pc','banda'], 'wu', {sets:1, rest:0, b:'warm', fin:'w'}));
-  if (gen.pw && !has('plio') && !has('hiit')) ['plio','plio'].forEach(p => add(p, baseEq, 'pw', {sets:3, b:'pow', fin:'p'}));
+  const lowF = fs.some(f => ['pierna','prefut','full','plio','futbol'].includes(f)), upF = fs.some(f => ['torso','empuje','tiron','full','cali'].includes(f));
+  const strF = fs.some(f => STRF.includes(f));
+  // 1) calentamiento dinámico de la zona que vas a trabajar (la estática queda para el final)
+  if (gen.wu && !has('mob') && !has('futbol')) (lowF && !upF ? ['mob:low','mob:low','mob:all'] : upF && !lowF ? ['mob:up','mob:up','mob:all'] : ['mob:low','mob:up','mob:all'])
+    .forEach(t => add(t, wuEq, 'wu', {sets:1, rest:0, b:'warm', fin:'w'}));
+  // 2) potencia / saltos: antes de la fuerza y con el cuerpo fresco (el objetivo «Potencia» lo añade solo)
+  if (!has('plio') && !has('hiit') && (gen.pw || (goal === 'pot' && strF)))
+    (lowF ? ['plio:v','plio:h'] : ['plio:t','plio:v']).forEach(t => add(t, baseEq, 'pw', {sets:lvl === 1 ? 2 : 3, b:'pow', fin:'p'}));
+  // 3) parte principal
   fs.forEach(f => {
-    const pats = (combo && GEN[f][2]) || GEN[f][1];
+    const toks = ((combo && GEN[f][2]) || GEN[f][1]).slice();
+    while (lvl === 1 && toks.length > 7) {   // principiante: menos ejercicios; se quitan primero los accesorios
+      let i = toks.map(tierTok).lastIndexOf(3); if (i < 0) i = toks.map(tierTok).lastIndexOf(2); if (i < 0) break; toks.splice(i, 1);
+    }
     const eq = f === 'cali' ? ['pc'] : f === 'futbol' ? ['pc','balon','conos'] : baseEq;
-    pats.forEach(p => add(p, eq, f));
+    toks.forEach(t => add(t, f === 'hiit' && !t.startsWith('cond') ? hiEq : eq, f));
   });
   let circ = has('hiit') ? {...CIRC} : null;
-  if (gen.fin && !has('hiit')) { ['cond','core','cond'].forEach(p => add(p, baseEq, 'fin', {sets:3, reps:'30s', rest:15, b:'circ', fin:'f'})); circ = {rounds:3, work:30, rest:15, restR:45}; }
-  if (gen.cool && !(has('mob') && !combo)) ['mob','mob'].forEach(p => add(p, ['pc','banda'], 'cool', {sets:1, rest:0, b:'cool', fin:'c'}));
+  if (gen.fin && !has('hiit')) { ['cond','core:ext','cond'].forEach(t => add(t, baseEq, 'fin', {sets:3, reps:'30s', rest:15, b:'circ', fin:'f'})); circ = {rounds:3, work:30, rest:15, restR:45}; }
+  if (gen.cool && !(has('mob') && !combo)) ['mob:cool','mob:cool'].forEach(t => add(t, wuEq, 'cool', {sets:1, rest:0, b:'cool', fin:'c'}));
   items.forEach(it => { if (it.b === 'circ') { it.rest = (circ || CIRC).rest; if (!isTimed(it.reps) && it.fin !== 'f' && !exById(it.exId).r) it.reps = (circ || CIRC).work + 's'; } });
   sortBlocks(items);
   if (gen.min) fitTime(items, gen.min, circ);
-  items.forEach(it => delete it.fin);
-  if (gen.ss) {   // empareja ejercicios de fuerza consecutivos (p. ej. pecho + espalda)
-    const str = it => bOf(it) === 'str' && !['mob','plio','fwarm','fres','cond','core'].includes(exById(it.exId).p);
-    for (let k = 0; k < items.length - 1; k++) if (str(items[k]) && str(items[k + 1])) { items[k].ss = true; items[k].rest = 10; k++; }
+  if (gen.ss) {   // superseries solo entre grupos que no compiten (empuje/tirón/pierna); los principales pesados van solos en fuerza y potencia
+    const str = it => bOf(it) === 'str' && STRP.includes(exById(it.exId).p);
+    const side = it => { const x = exById(it.exId); return ['eh','ev','tri'].includes(x.p) || (x.p === 'lat' && subOf(x) === 'side') ? 'push' : ['th','tv','bi','lat'].includes(x.p) ? 'pull' : 'legs'; };
+    const heavy = it => (goal === 'fza' || goal === 'pot') && it.q === 1;
+    for (let k = 0; k < items.length - 1; k++) { const a = items[k]; if (!str(a) || heavy(a) || a.ss) continue;
+      // busca el siguiente ejercicio de fuerza del grupo opuesto y lo pone justo después (antagonistas: uno descansa mientras el otro trabaja)
+      let j = k + 1; while (j < items.length && str(items[j]) && (heavy(items[j]) || side(items[j]) === side(a) || items[j].ss)) j++;
+      if (j < items.length && str(items[j]) && j !== k + 1) items.splice(k + 1, 0, items.splice(j, 1)[0]);
+      const n = items[k + 1]; if (n && str(n) && !heavy(n) && side(n) !== side(a)) { a.ss = true; a.rest = 10; k++; } }
   }
+  const why = genWhy(items, fs, strF, combo);
+  items.forEach(it => { delete it.fin; delete it.q; });
   const main = fs.find(f => f !== 'mob' && f !== 'core');
   const type = main ? ({cali:'cali', hiit:'hiit', futbol:'futbol'}[main] || 'gym') : (fs.includes('mob') ? 'mob' : 'gym');
-  draft = {id:(draft && draft.gen) ? draft.id : uid(), name:'⚡ ' + fs.map(f => GEN[f][0]).join(' + '), type, items, bo:BORD.slice(), gen:true};
+  draft = {id:(draft && draft.gen) ? draft.id : uid(), name:'⚡ ' + fs.map(f => GEN[f][0]).join(' + ') + (strF ? ' · ' + GOAL[goal].n : ''), type, items, bo:BORD.slice(), gen:true, why};
   if (items.some(it => it.b === 'circ')) draft.circ = circ || {...CIRC};
   tmpBlocked = Object.keys(EQ).filter(k => !baseEq.includes(k));
   closeModal(); go('edit');
+}
+// explicación de la rutina, como la daría un entrenador: qué trabaja, cuánto y por qué
+function genWhy(items, fs, strF, combo){
+  const g = GOAL[gen.goal], L = [], sets = {}, LBL = {eh:'Pecho', ev:'Hombros', lat:'Hombros', th:'Espalda', tv:'Espalda', sq:'Cuádriceps', un:'Piernas', hi:'Femorales', gl:'Glúteos', bi:'Bíceps', tri:'Tríceps', calf:'Gemelos'};
+  let push = 0, pull = 0;
+  items.filter(it => bOf(it) === 'str').forEach(it => {
+    const x = exById(it.exId), n = +it.sets || 0;
+    if (LBL[x.p]) sets[LBL[x.p]] = (sets[LBL[x.p]] || 0) + n;
+    if (['eh','ev','tri'].includes(x.p) || (x.p === 'lat' && subOf(x) === 'side')) push += n;
+    if (['th','tv','bi'].includes(x.p) || (x.p === 'lat' && subOf(x) === 'rear')) pull += n;
+  });
+  if (strF) {
+    L.push(`🎯 ${g.n}: ${g.d}. Nivel ${LVN[gen.lvl].toLowerCase()}${gen.lvl === 1 ? ' (menos series y sin movimientos técnicos)' : ''}.`);
+    if (Object.keys(sets).length) L.push('📊 Series de hoy: ' + Object.entries(sets).map(([k, v]) => `${k} ${v}`).join(' · ') + '.');
+    if (push && pull) L.push(pull >= push ? `↔️ Empuje ${push} · tirón ${pull}: equilibrado (el tirón cuida tus hombros).` : `⚠️ Empuje ${push} · tirón ${pull}: hay más empuje que tirón; añade un remo o face pull si puedes.`);
+    L.push('🔢 RPE = esfuerzo de 1 a 10. Con RPE 8 te quedan 2 repeticiones en reserva: no hace falta llegar al fallo.');
+    L.push({fza:'🏋️ Fuerza: cargas de ~80 % de tu máximo o más, 2–3 series en lo principal, descansos de 2–3 min y al menos 2 sesiones por semana por grupo (guía ACSM 2026).',
+      hip:'📈 Músculo: apunta a ~10 series por grupo a la semana, repartidas en 2 días, y baja la carga controlando 2–3 s (guía ACSM 2026). Sin llegar al fallo.',
+      pot:'⚡ Potencia: mueve la carga lo más rápido que puedas con control y haz los saltos primero, con las piernas frescas. Si pierdes calidad, para.',
+      sal:'✅ Lo que más cuenta es la constancia: entrena cada grupo muscular al menos 2 veces por semana (guía ACSM 2026).'}[gen.goal]);
+  }
+  if (items.some(it => bOf(it) === 'pow')) L.push('🦘 Saltos al principio, pocas repeticiones explosivas, con descanso largo. Aterriza en silencio y con las rodillas alineadas.');
+  if (items.some(it => bOf(it) === 'warm')) L.push('🔥 Calentamiento: movilidad dinámica de la zona + las series de aproximación del primer ejercicio pesado (la app te las muestra).');
+  if (items.some(it => bOf(it) === 'cool')) L.push('🧘 Al final, estiramientos suaves: es el mejor momento para ganar rango.');
+  return L.join('\n');
 }
 
 /* ---------- combinar rutinas ---------- */
@@ -793,7 +904,7 @@ function fitTime(items, minutes, circ){
     if (items.length > 3) {
       let idx = 0, worst = -1;
       const mobs = items.filter(it => exById(it.exId).p === 'mob').length, warms = items.filter(it => it.fin === 'w').length;
-      items.forEach((it, k) => { const p = exById(it.exId).p, q = it.fin ? {f:6, c:5, p:3.5, w:warms > 2 ? 4.5 : 1.5}[it.fin] : p === 'mob' && mobs > 2 ? 4 : pr(p); if (q >= worst) { worst = q; idx = k; } });
+      items.forEach((it, k) => { const p = exById(it.exId).p, q = it.fin ? {f:6, c:5, p:3.5, w:warms > 2 ? 4.5 : 1.5}[it.fin] : p === 'mob' && mobs > 2 ? 4 : (it.q || pr(p)); if (q >= worst) { worst = q; idx = k; } });
       items.splice(idx, 1); continue;
     }
     if (circ && circ.rounds > 2 && items.some(i => bOf(i) === 'circ')) { circ.rounds--; continue; }

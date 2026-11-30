@@ -3,6 +3,16 @@
 App web para registrar gimnasio, fútbol, HIIT, calistenia y movilidad, con alternativas cuando una máquina está ocupada.
 Funciona sin conexión y se puede instalar en el celular como una app.
 
+## Novedades (v9)
+
+- **🧠 Generador con criterio de entrenador**: eliges enfoque, **objetivo** (fuerza, hipertrofia, potencia, salud) y **nivel**. Cada rutina se arma por papeles: primero el ejercicio principal compuesto, después los secundarios y al final los accesorios; no repite ejercicios y varía el equipo.
+- **Prescripción por objetivo**: series, repeticiones, descanso y RPE según el objetivo y el papel del ejercicio. Al principiante se le dan menos series y nunca movimientos técnicos.
+- **Calentamiento y vuelta a la calma por zona**: movilidad dinámica de lo que vas a trabajar al inicio; estiramientos al final. Con «Potencia» los saltos van antes de la fuerza.
+- **Superseries de antagonistas** (empuje con tirón); los levantamientos principales pesados van solos.
+- **Si falta tiempo**, se recortan primero los accesorios y se conserva lo principal.
+- **🧠 «Por qué esta rutina»**: series por grupo, equilibrio empuje/tirón y la lógica del objetivo.
+- Respeta tu equipo: ya no se cuelan ejercicios de equipo que no tienes.
+
 ## Novedades (v8)
 
 - **🧱 Rutinas por bloques**: 🔥 Calentamiento · ⚡ Potencia / pliometría · 🏋️ Fuerza · 🔁 Circuito / HIIT · 🧘 Vuelta a la calma. En el editor cada bloque tiene su cabecera, se puede subir o bajar, y cada ejercicio se puede pasar a otro bloque.
