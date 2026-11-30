@@ -90,6 +90,12 @@ a.link{color:var(--ac)}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:140px;background:#2e2350;border:1px solid #a78bfa;color:var(--tx);padding:10px 16px;border-radius:12px;z-index:9;font-size:14px;max-width:90%}
 details summary{cursor:pointer;list-style:none}details summary::-webkit-details-marker{display:none}
 details[open] summary{margin-bottom:8px}
+/* bloques y programación */
+.blkh{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:18px 0 4px;padding:8px 10px;border-radius:10px;background:#1d2530;font-weight:700;font-size:14px}
+.blkh .acts .icon{height:28px;min-width:28px}
+.card.circ{border-left:4px solid #f472b6}.rnd{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
+.row4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+select.mini{background:#0f1115;border:1px solid var(--line);color:var(--mu);border-radius:8px;padding:5px;font-size:12px;margin-top:6px}
 </style>
 </head>
 <body>
@@ -206,6 +212,24 @@ function defaultsFor(p){
 // valores por defecto de un ejercicio concreto (algunos tienen sus propias reps)
 const defs = x => ({...defaultsFor(x.p), ...(x.r ? {reps:x.r} : {})});
 
+/* ---------- bloques de una rutina ---------- */
+const BLK = {warm:{n:'Calentamiento', i:'🔥'}, pow:{n:'Potencia / pliometría', i:'⚡'}, str:{n:'Fuerza · parte principal', i:'🏋️'},
+  circ:{n:'Circuito / HIIT', i:'🔁'}, cool:{n:'Vuelta a la calma', i:'🧘'}};
+const BORD = ['warm','pow','str','circ','cool'];
+const ADDPAT = {warm:'mob', pow:'plio', circ:'cond', cool:'mob', str:''};
+const blockOf = p => ({mob:'warm', fwarm:'warm', plio:'pow', fvel:'pow', cond:'circ'})[p] || 'str';
+const bOf = it => it.b || blockOf(exById(it.exId).p);
+const CIRC = {rounds:3, work:40, rest:20, restR:60};
+const multiBlock = list => new Set(list.map(bOf)).size > 1;
+// ordena por bloque (estable) y quita superseries que cruzan de bloque o están en el circuito
+function sortBlocks(list, bo = BORD){
+  const k = it => bo.indexOf(bOf(it));
+  const s = list.map((it, i) => [it, i]).sort((a, b) => k(a[0]) - k(b[0]) || a[1] - b[1]).map(a => a[0]);
+  s.forEach((it, i) => { if (it.ss && (i === s.length - 1 || bOf(s[i + 1]) !== bOf(it) || bOf(it) === 'circ')) delete it.ss; });
+  list.splice(0, list.length, ...s); return list;
+}
+const blkHead = (b, extra = '') => `<div class="blkh"><span>${BLK[b].i} ${BLK[b].n}</span>${extra}</div>`;
+
 /* ---------- estado ---------- */
 function seed(){
   const r = (name, type, list) => ({id:uid(), name, type, items:list.map(n => { const x = EX.find(e => e.n === n); return {exId:x.id, ...defs(x)}; })});
@@ -238,6 +262,25 @@ if (!S.v2) {
   S.routines.forEach(r => r.items.forEach(it => { const x = EX.find(e => e.id === it.exId);
     if (x && x.p === 'mob' && +it.sets === 1) Object.assign(it, defs(x)); }));
   S.v2 = true;
+}
+// migración v8: asignar bloque a cada ejercicio y configurar el circuito de las rutinas HIIT
+if (!S.v3) {
+  S.routines.forEach(r => {
+    let seen = false;
+    r.items.forEach(it => {
+      const p = exById(it.exId).p; let b = blockOf(p);
+      if (r.type === 'hiit' && b !== 'warm') b = 'circ';
+      if (p === 'mob' && seen) b = 'cool';           // movilidad al final = vuelta a la calma
+      if (b !== 'warm' && b !== 'cool') seen = true;
+      it.b = b;
+    });
+    const ci = r.items.filter(i => i.b === 'circ');
+    if (ci.length) {
+      const t = ci.find(i => /\d\s*s\b/.test(i.reps));
+      r.circ = {rounds:Math.max(...ci.map(i => +i.sets || 3)), work:t ? +(String(t.reps).match(/\d+/) || [40])[0] : 40, rest:+ci[0].rest || 20, restR:60};
+    }
+  });
+  S.v3 = true;
 }
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 save();
@@ -281,7 +324,7 @@ function vHoy(){
       const planned = !ic && d >= ymd() ? dayItems(i).map(x => x.i).join('') : '';
       return `<div class="day ${d === ymd() ? 'today' : ''}"><small>${'LMXJVSD'[i]}</small><span>${ic || (planned ? `<span style="opacity:.35">${planned}</span>` : '·')}</span></div>`;
     }).join('')}</div><p class="muted">Esta semana: ${wk.length} sesiones · ${mins} min${S.plan.flat().length ? ' · <span style="opacity:.6">transparente = planificado</span>' : ''}</p></section>`;
-  h += kcalMini() + deloadTip();
+  h += progCard() + kcalMini() + deloadTip();
   if (S.active) h += `<section class="card accent"><b>⏳ Entrenamiento en curso</b><p class="muted">${esc(S.active.name)}</p><button class="btn full" onclick="go('work')">Continuar ▶</button></section>`;
   const todayPlan = dayItems(todayIdx()), todaySes = S.sessions.filter(s => s.date === ymd());
   h += todayPlan.length
@@ -298,13 +341,23 @@ function vHoy(){
 }
 
 /* ---------- SESIÓN EN CURSO ---------- */
-function mkEx(exId, sets = 3, reps = '10', rest = 90, ss = false){ const e = {exId, reps, rest, sets:[...Array(+sets || 1)].map(() => ({w:'', r:'', d:false}))}; if (ss) e.ss = true; return e; }
-function newSession(name, type, items){
+function mkEx(exId, sets = 3, reps = '10', rest = 90, ss = false, b){ const e = {exId, reps, rest, sets:[...Array(+sets || 1)].map(() => ({w:'', r:'', d:false}))}; if (ss) e.ss = true; if (b) e.b = b; return e; }
+function newSession(name, type, items, circ){
   if (S.active && !confirm('Ya hay un entrenamiento en curso. ¿Descartarlo y empezar otro?')) { go('work'); return; }
-  S.active = {id:uid(), name, type, start:Date.now(), blocked:[], ex:items.map(i => mkEx(i.exId, i.sets, i.reps, i.rest, i.ss))};
+  const P = progNow(), useP = P && P.on && ['gym','cali'].includes(type), c = circ || CIRC;
+  const ex = items.map(i => {
+    const it = {...i}, b = bOf(it);
+    if (b === 'circ') it.sets = c.rounds; else if (useP) progApply(it, P);
+    const e = mkEx(it.exId, it.sets, it.reps, it.rest, it.ss, b);
+    if (it.dl) e.dl = true; if (it.rpe) e.rpe = it.rpe;
+    return e;
+  });
+  S.active = {id:uid(), name, type, start:Date.now(), blocked:[], ex};
+  if (ex.some(e => e.b === 'circ')) S.active.circ = clone(c);
+  if (useP) S.active.prog = {wk:P.wk, n:P.weeks, k:P.kind, dl:P.dl};
   save(); go('work');
 }
-function startRoutine(id){ const r = S.routines.find(x => x.id === id); newSession(r.name, r.type, r.items); }
+function startRoutine(id){ const r = S.routines.find(x => x.id === id); newSession(r.name, r.type, r.items, r.circ); }
 function startFree(type){ newSession(TYPES[type].n + ' – libre', type, []); }
 
 function lastPerf(exId){
@@ -317,12 +370,43 @@ function lastPerf(exId){
 function vWork(){
   const a = S.active;
   if (!a) { tab = 'hoy'; return vHoy(); }
+  const hasCirc = a.ex.some(e => bOf(e) === 'circ');
   return `<div class="whead"><div><h2>${(TYPES[a.type]||TYPES.otro).i} ${esc(a.name)}</h2><span id="elapsed" class="muted"></span></div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${['hiit','cali'].includes(a.type) || a.ex.some(e => exById(e.exId).p === 'cond') ? `<button class="btn sm" onclick="openIntervals(true)">⏱ Intervalos</button>` : ''}<button class="btn sm warn" onclick="openBlocked()">🚫 Ocupado</button></div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${!hasCirc && ['hiit','cali'].includes(a.type) ? `<button class="btn sm" onclick="openIntervals(true)">⏱ Intervalos</button>` : ''}<button class="btn sm warn" onclick="openBlocked()">🚫 Ocupado</button></div></div>
+    ${a.prog ? `<p class="last" style="font-size:13px">📆 ${PROG[a.prog.k].n} · semana ${a.prog.wk} de ${a.prog.n}${a.prog.dl ? ' · 🔄 descarga: pesos al ~90 %, lejos del fallo' : ''}</p>` : ''}
     ${a.blocked.length ? `<p class="muted">Ocupado hoy: ${a.blocked.map(e => EQ[e]).join(', ')}</p>` : ''}
-    ${(() => { const lb = ssLabels(a.ex); return a.ex.map((e, i) => exCard(e, i, lb[i])).join(''); })() || '<p class="muted" style="margin:16px 0">Añade ejercicios para empezar.</p>'}
+    ${workList() || '<p class="muted" style="margin:16px 0">Añade ejercicios para empezar.</p>'}
     <button class="btn ghost full" onclick="addToWork()">+ Añadir ejercicio</button>
     <div class="row2"><button class="btn danger" onclick="cancelWork()">Descartar</button><button class="btn" onclick="finishWork()">Terminar ✓</button></div>`;
+}
+// lista de la sesión agrupada por bloques; el circuito se muestra como una sola tarjeta por rondas
+function workList(){
+  const a = S.active, lb = ssLabels(a.ex), mb = multiBlock(a.ex); let h = '', prev = null, circShown = false;
+  a.ex.forEach((e, i) => {
+    const b = bOf(e);
+    if (mb && b !== prev && !(b === 'circ' && circShown)) h += blkHead(b);
+    prev = b;
+    if (b === 'circ') { if (!circShown) h += circCard(); circShown = true; return; }
+    h += exCard(e, i, lb[i]);
+  });
+  return h;
+}
+const circIdx = () => S.active.ex.map((e, i) => bOf(e) === 'circ' ? i : -1).filter(i => i >= 0);
+const circRoundDone = (idx, r) => idx.every(i => S.active.ex[i].sets[r] && S.active.ex[i].sets[r].d);
+function circCard(){
+  const a = S.active, c = a.circ || CIRC, idx = circIdx(), R = Math.max(1, ...idx.map(i => a.ex[i].sets.length));
+  return `<section class="card circ"><b>🔁 Circuito · ${R} rondas de ${idx.length} estaciones</b>
+    <div class="muted">${c.work}s trabajo · ${c.rest}s entre ejercicios · ${c.restR}s entre rondas</div>
+    <div style="margin-top:6px">${idx.map((i, k) => { const e = a.ex[i], x = exById(e.exId); return `<div class="stat"><span>${k + 1}. ${esc(x.n)}${isTimed(e.reps) ? '' : ` <span class="muted">· ${esc(e.reps)}</span>`}${S.notes[x.id] ? `<div class="note">📝 ${esc(S.notes[x.id])}</div>` : ''}${a.blocked.includes(x.e) ? `<div class="warnt">⚠️ ${EQ[x.e]} ocupado</div>` : ''}</span>
+      <span class="acts"><button class="icon" onclick="exInfo('${x.id}')">?</button><button class="icon" onclick="exMenu(${i})">⋯</button></span></div>`; }).join('')}</div>
+    <div class="rnd">${[...Array(R)].map((_, r) => { const d = circRoundDone(idx, r); return `<button class="chip ${d ? 'on' : ''}" onclick="circRound(${r})">Ronda ${r + 1}${d ? ' ✓' : ''}</button>`; }).join('')}</div>
+    <button class="btn full" onclick="openIntervals(true)">▶ Hacer el circuito con temporizador</button></section>`;
+}
+function circRound(r){
+  const a = S.active, idx = circIdx(), v = !circRoundDone(idx, r);
+  idx.forEach(i => { const s = a.ex[i].sets; while (s.length <= r) s.push({w:'', r:'', d:false}); s[r].d = v; if (v && !s[r].r) s[r].r = isTimed(a.ex[i].reps) ? (a.circ || CIRC).work + 's' : parseInt(a.ex[i].reps) || ''; });
+  if (v) startRest((a.circ || CIRC).restR);
+  save(); render();
 }
 /* Progresión: compara la última vez con el rango de reps objetivo y sugiere el peso de hoy */
 const isTimed = reps => /\d\s*(s|m|min)\b/i.test(String(reps));
@@ -334,6 +418,11 @@ function suggest(e){
   const [lo, hi] = repRange(e.reps), reps = last.map(s => parseInt(s.r) || 0);
   const allTop = reps.every(r => r >= hi), anyLow = reps.some(r => r < lo);
   const lastW = Math.max(0, ...last.map(s => parseFloat(s.w) || 0));
+  if (e.dl) {   // semana de descarga de la programación
+    if (!lastW) return {msg:'🔄 Semana de descarga: hazlo suave, lejos del fallo'};
+    const st = x.e === 'kb' ? 4 : x.e === 'manc' ? 2 : 2.5, w = Math.round(lastW * .9 / st) * st;
+    return {w, msg:`🔄 Descarga: ${w} kg (~90 %), deja 3–4 reps en reserva`};
+  }
   if (!lastW) return {msg: allTop ? `💡 Ya llegas a ${hi} reps: prueba una variante más difícil o añade peso` : '💡 Hoy: intenta 1 rep más por serie que la última vez'};
   const inc = x.e === 'kb' ? 4 : x.e === 'manc' ? 2 : (['sq','hi','gl'].includes(x.p) && ['barra','maq','smith'].includes(x.e)) ? 5 : 2.5;
   if (allTop) return {w:r1(lastW + inc), msg:`💡 Hoy: sube a ${r1(lastW + inc)} kg (hiciste ${hi}+ reps en todas las series)`};
@@ -362,7 +451,7 @@ function exCard(e, i, lb){
   return `<section class="card ${isBlocked ? 'blocked' : ''} ${lb ? 'ss' : ''}">
     ${lb ? `<div class="sstag">🔗 Superserie ${lb.L} · ${lb.k}/${lb.n}${lb.k < lb.n ? ' — sin descanso, pasa al siguiente' : ' — ahora sí descansa'}</div>` : ''}
     <div class="exh"><div><b>${esc(x.n)}</b>
-      <div class="muted">${EQ[x.e]} · ${esc(e.reps)} reps · ${inChainNext(S.active.ex, i) ? 'sin descanso' : 'desc. ' + e.rest + 's'}${e.from ? ' · 🔄 en vez de ' + esc(exById(e.from).n) : ''}</div>
+      <div class="muted">${EQ[x.e]} · ${e.sets.length}×${esc(e.reps)}${e.rpe ? ' · RPE ' + e.rpe : ''} · ${inChainNext(S.active.ex, i) ? 'sin descanso' : 'desc. ' + e.rest + 's'}${e.from ? ' · 🔄 en vez de ' + esc(exById(e.from).n) : ''}</div>
       ${lastTxt ? `<div class="muted" style="font-size:12px;margin-top:3px">${esc(lastTxt)}</div>` : ''}
       ${sug ? `<div class="last">${esc(sug.msg)}</div>` : ''}
       ${S.notes[x.id] ? `<div class="note">📝 ${esc(S.notes[x.id])}</div>` : ''}
@@ -401,14 +490,16 @@ function swapEx(i){
 }
 function addToWork(){
   openPicker({title:'Añadir ejercicio', blocked:S.active.blocked, onPick:id => {
-    const d = defs(exById(id)); S.active.ex.push(mkEx(id, d.sets, d.reps, d.rest)); save(); render();
+    const x = exById(id), d = defs(x); let b = blockOf(x.p); if (b === 'circ' && !S.active.circ) b = 'str';
+    S.active.ex.push(mkEx(id, b === 'circ' ? S.active.circ.rounds : d.sets, d.reps, d.rest, false, b)); save(); render();
   }});
 }
 function exMenu(i){
   modal(`<h3>${esc(exById(S.active.ex[i].exId).n)}</h3>
     <button class="btn ghost full" onclick="moveWork(${i},-1)">↑ Mover arriba</button>
     <button class="btn ghost full" onclick="moveWork(${i},1)">↓ Mover abajo</button>
-    ${i < S.active.ex.length - 1 ? `<button class="btn ghost full" onclick="S.active.ex[${i}].ss=!S.active.ex[${i}].ss;save();closeModal();render()">🔗 ${S.active.ex[i].ss ? 'Quitar superserie con el siguiente' : 'Hacer superserie con el siguiente'}</button>` : ''}
+    ${bOf(S.active.ex[i]) === 'circ' ? `<button class="btn warn full" onclick="closeModal();swapEx(${i})">🔄 Cambiar por alternativa</button>` : ''}
+    ${i < S.active.ex.length - 1 && bOf(S.active.ex[i]) !== 'circ' ? `<button class="btn ghost full" onclick="S.active.ex[${i}].ss=!S.active.ex[${i}].ss;save();closeModal();render()">🔗 ${S.active.ex[i].ss ? 'Quitar superserie con el siguiente' : 'Hacer superserie con el siguiente'}</button>` : ''}
     <button class="btn ghost full" onclick="closeModal();editNote('${S.active.ex[i].exId}')">📝 ${S.notes[S.active.ex[i].exId] ? 'Editar nota' : 'Añadir nota (asiento, agarre…)'}</button>
     <button class="btn ghost full" onclick="S.active.ex[${i}].sets.pop();save();closeModal();render()">− Quitar última serie</button>
     <button class="btn danger full" onclick="S.active.ex.splice(${i},1);save();closeModal();render()">Eliminar ejercicio</button>`);
@@ -492,14 +583,16 @@ function doPick(id){ const f = pick.onPick; closeModal(); f(id); }
 /* ---------- RUTINAS ---------- */
 function vRut(){
   return `<div class="row2"><button class="btn" onclick="newRoutine()">+ Nueva rutina</button><button class="btn ghost" onclick="openGen()">⚡ Generar</button></div>
-    <button class="btn ghost full" onclick="go('plan')">📅 Plan semanal</button>` +
+    <div class="row2" style="margin:8px 0"><button class="btn ghost" onclick="go('plan')">📅 Plan semanal</button><button class="btn ghost" onclick="openProg()">📆 Programación</button></div>` +
     (S.routines.map(r => `<section class="card"><b>${(TYPES[r.type]||TYPES.otro).i} ${esc(r.name)}</b>
-      <div class="muted">${r.items.length} ejercicios · ~${Math.round(estMin(r.items))} min · ${r.items.slice(0, 4).map(i => esc(exById(i.exId).n)).join(', ')}${r.items.length > 4 ? '…' : ''}</div>
+      <div class="muted">${r.items.length} ejercicios · ~${Math.round(estMin(r.items, r.circ))} min${multiBlock(r.items) ? ' · ' + blkSum(r) : ''}</div>
+      <div class="muted">${r.items.slice(0, 4).map(i => esc(exById(i.exId).n)).join(', ')}${r.items.length > 4 ? '…' : ''}</div>
       <div class="row3"><button class="btn sm" onclick="startRoutine('${r.id}')">▶ Empezar</button><button class="btn sm ghost" onclick="editRoutine('${r.id}')">Editar</button><button class="btn sm ghost" onclick="dupRoutine('${r.id}')">Duplicar</button></div>
       <button class="btn sm ghost full" onclick="shareRoutine('${r.id}')">📤 Compartir por WhatsApp</button>
     </section>`).join('') || '<p class="muted" style="margin:16px 0">No tienes rutinas aún.</p>');
 }
 const clone = o => JSON.parse(JSON.stringify(o));
+const blkSum = r => (r.bo || BORD).map(b => { const n = r.items.filter(i => bOf(i) === b).length; return n ? BLK[b].i + n : ''; }).filter(Boolean).join(' → ');
 function newRoutine(){ draft = {id:uid(), name:'Nueva rutina', type:'gym', items:[]}; go('edit'); }
 function editRoutine(id){ draft = clone(S.routines.find(r => r.id === id)); go('edit'); }
 function dupRoutine(id){ const r = clone(S.routines.find(r => r.id === id)); r.id = uid(); r.name += ' (copia)'; S.routines.push(r); save(); render(); }
@@ -508,30 +601,67 @@ function vEdit(){
   const d = draft;
   return `<h2>${isSaved() ? 'Editar' : 'Nueva'} rutina</h2>
     ${d.gen ? `<button class="btn ghost full" onclick="doGen()">🎲 Otra combinación</button>` : ''}
-    <p class="last" style="font-size:14px" id="estm">⏱ Duración estimada: ~${Math.round(estMin(d.items))} min</p>
+    <p class="last" style="font-size:14px" id="estm">⏱ Duración estimada: ~${Math.round(estMin(d.items, d.circ))} min</p>
     <label>Nombre<input class="inp" value="${esc(d.name)}" oninput="draft.name=this.value"></label>
     <label>Tipo<select class="inp" onchange="draft.type=this.value">${['gym','futbol','cali','mob','hiit','otro'].map(k => `<option value="${k}" ${k === d.type ? 'selected' : ''}>${TYPES[k].i} ${TYPES[k].n}</option>`).join('')}</select></label>` +
-    (() => { const lb = ssLabels(d.items); return d.items.map((it, i) => { const x = exById(it.exId); return `<section class="card ${lb[i] ? 'ss' : ''}">
-      ${lb[i] ? `<div class="sstag">🔗 Superserie ${lb[i].L} · ${lb[i].k}/${lb[i].n}</div>` : ''}
-      <div class="exh"><div onclick="exInfo('${x.id}')" style="cursor:pointer"><b>${i + 1}. ${esc(x.n)}</b><div class="muted">${EQ[x.e]} · ${PAT[x.p]} · <span style="color:var(--ac)">técnica</span></div></div>
-        <div class="acts"><button class="icon" onclick="mvItem(${i},-1)">↑</button><button class="icon" onclick="mvItem(${i},1)">↓</button><button class="icon" onclick="draft.items.splice(${i},1);render()">✕</button></div></div>
-      <div class="row3"><label>Series<input class="inp" inputmode="numeric" value="${it.sets}" oninput="draft.items[${i}].sets=+this.value||1;updEst()"></label>
-        <label>Reps<input class="inp" value="${esc(it.reps)}" oninput="draft.items[${i}].reps=this.value;updEst()"></label>
-        <label>Descanso (s)<input class="inp" inputmode="numeric" value="${it.rest}" oninput="draft.items[${i}].rest=+this.value||0;updEst()"></label></div>
-      <button class="btn sm ghost" onclick="edSwap(${i})">🔄 Cambiar por alternativa</button></section>
-      ${i < d.items.length - 1 ? `<button class="sslink ${it.ss ? 'on' : ''}" onclick="draft.items[${i}].ss=!draft.items[${i}].ss;render()">🔗 ${it.ss ? 'En superserie con el siguiente ✓' : 'Hacer superserie con el siguiente'}</button>` : ''}`; }).join(''); })() +
+    edBlocks() +
     `<div class="row2"><button class="btn ghost" onclick="edAdd()">+ Añadir ejercicio</button><button class="btn ghost" onclick="edCombine()">🔗 Combinar rutina</button></div>
     <div class="row2"><button class="btn ghost" onclick="go('rut')">Cancelar</button><button class="btn" onclick="saveDraft()">Guardar</button></div>
     <button class="btn full" onclick="saveDraft(true)">Guardar y empezar ▶</button>
     ${isSaved() ? `<button class="btn danger full" onclick="delRoutine()">Eliminar rutina</button>` : ''}`;
 }
-function updEst(){ const el = $('#estm'); if (el) el.textContent = '⏱ Duración estimada: ~' + Math.round(estMin(draft.items)) + ' min'; }
-function mvItem(i, d){ const l = draft.items, j = i + d; if (j >= 0 && j < l.length) [l[i], l[j]] = [l[j], l[i]]; render(); }
-function edAdd(){ openPicker({title:'Añadir a la rutina', onPick:id => { draft.items.push({exId:id, ...defs(exById(id))}); render(); }}); }
+// editor agrupado por bloques: cada bloque con su cabecera, orden y, en el circuito, rondas y tiempos
+function edBlocks(){
+  const d = draft; d.bo = d.bo || BORD.slice(); sortBlocks(d.items, d.bo);
+  const used = d.bo.filter(b => d.items.some(it => bOf(it) === b)), lb = ssLabels(d.items);
+  if (used.includes('circ')) d.circ = d.circ || {...CIRC};
+  let h = '', prev = null;
+  d.items.forEach((it, i) => {
+    const x = exById(it.exId), b = bOf(it), circ = b === 'circ';
+    if (b !== prev) {
+      const k = used.indexOf(b);
+      h += blkHead(b, `<span class="acts">${k > 0 ? `<button class="icon" title="Subir bloque" onclick="mvBlock('${b}',-1)">↑</button>` : ''}${k < used.length - 1 ? `<button class="icon" title="Bajar bloque" onclick="mvBlock('${b}',1)">↓</button>` : ''}<button class="icon" title="Añadir a este bloque" onclick="edAdd('${b}')">+</button></span>`);
+      if (circ) { const c = d.circ, f = (k, l) => `<label>${l}<input class="inp" inputmode="numeric" value="${c[k]}" oninput="draft.circ.${k}=Math.max(${k === 'rounds' || k === 'work' ? 1 : 0},+this.value||0);updEst()"></label>`;
+        h += `<div class="row4">${f('rounds', 'Rondas')}${f('work', 'Trabajo s')}${f('rest', 'Desc. s')}${f('restR', 'Entre rondas s')}</div>`; }
+      prev = b;
+    }
+    h += `<section class="card ${lb[i] ? 'ss' : ''} ${circ ? 'circ' : ''}">
+      ${lb[i] ? `<div class="sstag">🔗 Superserie ${lb[i].L} · ${lb[i].k}/${lb[i].n}</div>` : ''}
+      <div class="exh"><div onclick="exInfo('${x.id}')" style="cursor:pointer"><b>${i + 1}. ${esc(x.n)}</b><div class="muted">${EQ[x.e]} · ${PAT[x.p]} · <span style="color:var(--ac)">técnica</span></div></div>
+        <div class="acts"><button class="icon" onclick="mvItem(${i},-1)">↑</button><button class="icon" onclick="mvItem(${i},1)">↓</button><button class="icon" onclick="draft.items.splice(${i},1);render()">✕</button></div></div>
+      ${circ ? `<label>Reps o tiempo (vacío = ${d.circ.work}s)<input class="inp" value="${isTimed(it.reps) ? '' : esc(it.reps)}" placeholder="${d.circ.work}s" oninput="draft.items[${i}].reps=this.value||draft.circ.work+'s'"></label>`
+      : `<div class="row3"><label>Series<input class="inp" inputmode="numeric" value="${it.sets}" oninput="draft.items[${i}].sets=+this.value||1;updEst()"></label>
+        <label>Reps<input class="inp" value="${esc(it.reps)}" oninput="draft.items[${i}].reps=this.value;updEst()"></label>
+        <label>Descanso (s)<input class="inp" inputmode="numeric" value="${it.rest}" oninput="draft.items[${i}].rest=+this.value||0;updEst()"></label></div>`}
+      <div class="exh"><button class="btn sm ghost" onclick="edSwap(${i})">🔄 Alternativa</button>
+        <select class="mini" onchange="setBlk(${i},this.value)">${BORD.map(k => `<option value="${k}" ${k === b ? 'selected' : ''}>${BLK[k].i} ${BLK[k].n}</option>`).join('')}</select></div></section>
+      ${!circ && i < d.items.length - 1 && bOf(d.items[i + 1]) === b ? `<button class="sslink ${it.ss ? 'on' : ''}" onclick="draft.items[${i}].ss=!draft.items[${i}].ss;render()">🔗 ${it.ss ? 'En superserie con el siguiente ✓' : 'Hacer superserie con el siguiente'}</button>` : ''}`;
+  });
+  const free = BORD.filter(b => !used.includes(b));
+  if (free.length) h += `<label>Añadir bloque</label><div class="chips">${free.map(b => `<button class="chip" onclick="edAdd('${b}')">${BLK[b].i} ${BLK[b].n}</button>`).join('')}</div>`;
+  return h;
+}
+function mvBlock(b, dir){
+  const bo = draft.bo, used = bo.filter(k => draft.items.some(it => bOf(it) === k)), k = used.indexOf(b), o = used[k + dir];
+  if (!o) return; const i = bo.indexOf(b), j = bo.indexOf(o); [bo[i], bo[j]] = [bo[j], bo[i]]; render();
+}
+function setBlk(i, b){ const it = draft.items[i]; it.b = b; if (b === 'circ') delete it.ss; render(); }
+function updEst(){ const el = $('#estm'); if (el) el.textContent = '⏱ Duración estimada: ~' + Math.round(estMin(draft.items, draft.circ)) + ' min'; }
+function mvItem(i, d){ const l = draft.items, j = i + d; if (j >= 0 && j < l.length && bOf(l[i]) === bOf(l[j])) [l[i], l[j]] = [l[j], l[i]]; render(); }
+function edAdd(b){
+  openPicker({title:b ? 'Añadir a ' + BLK[b].n.toLowerCase() : 'Añadir a la rutina', pattern:b ? ADDPAT[b] : '', onPick:id => {
+    const x = exById(id), it = {exId:id, ...defs(x), b:b || blockOf(x.p)};
+    if (it.b === 'circ' && !x.r) it.reps = ((draft.circ || CIRC).work) + 's';
+    if (it.b === 'warm' && x.p === 'mob') it.sets = 1;
+    draft.items.push(it); render();
+  }});
+}
 function edSwap(i){ const x = exById(draft.items[i].exId); openPicker({title:'Alternativas a ' + x.n, pattern:x.p, exclude:x.id, onPick:id => { draft.items[i].exId = id; render(); }}); }
 function saveDraft(start){
   if (!draft.items.length) return alert('Añade al menos un ejercicio.');
-  const r = clone(draft); delete r.gen;
+  const r = clone(draft); delete r.gen; sortBlocks(r.items, r.bo || BORD);
+  r.items.forEach(it => delete it.fin);
+  if (!r.items.some(it => bOf(it) === 'circ')) delete r.circ;
   const i = S.routines.findIndex(x => x.id === r.id);
   i < 0 ? S.routines.push(r) : (S.routines[i] = r);
   save(); start ? startRoutine(r.id) : go('rut');
@@ -554,7 +684,7 @@ const GEN = {
   mob:   ['Movilidad',          ['mob','mob','mob','mob','mob','mob','mob','mob'], ['mob','mob','mob','mob','mob'], 0],
   plio:  ['Pliometría',         ['plio','plio','plio','plio','plio'], ['plio','plio','plio'], 0.5]
 };
-var gen = {fs:['full'], eq:Object.keys(EQ), min:0, ss:false};
+var gen = {fs:['full'], eq:Object.keys(EQ), min:0, ss:false, wu:true, pw:false, fin:false, cool:false};
 function openGen(){ gen.eq = Object.keys(EQ).filter(hasEq); modal(`<h3>⚡ Generar rutina</h3><div id="gbody"></div>`); genBody(); }
 function genBody(){
   $('#gbody').innerHTML = `<label>Enfoque (puedes elegir varios para combinarlos)</label><div class="chips">${Object.entries(GEN).map(([k, [n]]) =>
@@ -562,6 +692,11 @@ function genBody(){
     ${gen.fs.length > 1 ? `<p class="muted">Orden: ${sortedFs().map(f => GEN[f][0]).join(' → ')}</p>` : ''}
     <label>Equipo disponible ahora (toca para quitar) · <a class="link" style="cursor:pointer" onclick="openGym()">🏠 Mi gimnasio</a></label><div class="chips">${Object.entries(EQ).map(([k, v]) => `<button class="chip ${gen.eq.includes(k) ? 'on' : 'off'}" onclick="togArr(gen.eq,'${k}');genBody()">${v}</button>`).join('')}</div>
     <label>¿Cuánto tiempo tienes?</label><div class="chips">${[0, 30, 45, 60, 75, 90].map(m => `<button class="chip ${gen.min === m ? 'on' : ''}" onclick="gen.min=${m};genBody()">${m ? m + ' min' : 'Sin límite'}</button>`).join('')}</div>
+    <label>Estructura por bloques</label><div class="chips">
+      <button class="chip ${gen.wu ? 'on' : ''}" onclick="gen.wu=!gen.wu;genBody()">🔥 Calentamiento</button>
+      <button class="chip ${gen.pw ? 'on' : ''}" onclick="gen.pw=!gen.pw;genBody()">⚡ Potencia / saltos</button>
+      <button class="chip ${gen.fin ? 'on' : ''}" onclick="gen.fin=!gen.fin;genBody()">🔁 Circuito final</button>
+      <button class="chip ${gen.cool ? 'on' : ''}" onclick="gen.cool=!gen.cool;genBody()">🧘 Vuelta a la calma</button></div>
     <div class="chips"><button class="chip ${gen.ss ? 'on' : ''}" onclick="gen.ss=!gen.ss;genBody()">🔗 Superseries (ahorran tiempo y espacio)</button></div>
     <button class="btn full" onclick="doGen()" ${gen.fs.length ? '' : 'disabled style="opacity:.4"'}>Generar</button>`;
 }
@@ -570,36 +705,52 @@ function doGen(){
   if (!gen.fs.length) return;
   const fs = sortedFs(), combo = fs.length > 1, used = new Set(), items = [];
   const baseEq = gen.eq.length ? gen.eq : Object.keys(EQ);
+  // elige un ejercicio del patrón p (sin repetir) y lo añade con sus valores
+  const add = (p, eq, f, extra = {}) => {
+    const free = x => x.p === p && !used.has(x.id), notBan = x => !S.gym.ban.includes(x.id);
+    let c = allEx().filter(x => free(x) && eq.includes(x.e) && notBan(x));
+    if (!c.length) c = allEx().filter(x => free(x) && notBan(x));
+    if (!c.length) c = allEx().filter(free);
+    if (!c.length) return;
+    // en core y movilidad, evitar repetir la misma familia (p. ej. dos "Plancha" o dos "Paseo")
+    if (p === 'core' || p === 'mob' || p === 'plio' || p === 'cond' || p[0] === 'f') {
+      const fam = x => norm(x.n).split(' ')[0], seen = new Set(items.map(i => fam(exById(i.exId))));
+      const varied = c.filter(x => !seen.has(fam(x)));
+      if (varied.length) c = varied;
+    }
+    const x = c[Math.floor(Math.random() * c.length)]; used.add(x.id);
+    const d = defs(x);
+    if (f === 'hiit') Object.assign(d, {sets:3, reps:'40s', rest:20});
+    if (f === 'prefut' && p === 'calf') d.reps = '15-20';
+    let b = blockOf(p);
+    if (f === 'hiit') b = 'circ';
+    if (f === 'mob' && !combo) b = 'str';           // rutina solo de movilidad: es la parte principal
+    items.push({exId:x.id, ...d, b, ...extra});
+  };
+  const has = f => fs.includes(f);
+  // bloques opcionales
+  if (gen.wu && !has('mob') && !has('futbol')) ['mob','mob','mob'].forEach(p => add(p, ['pc','banda'], 'wu', {sets:1, rest:0, b:'warm', fin:'w'}));
+  if (gen.pw && !has('plio') && !has('hiit')) ['plio','plio'].forEach(p => add(p, baseEq, 'pw', {sets:3, b:'pow', fin:'p'}));
   fs.forEach(f => {
     const pats = (combo && GEN[f][2]) || GEN[f][1];
     const eq = f === 'cali' ? ['pc'] : f === 'futbol' ? ['pc','balon','conos'] : baseEq;
-    pats.forEach(p => {
-      const free = x => x.p === p && !used.has(x.id), notBan = x => !S.gym.ban.includes(x.id);
-      let c = allEx().filter(x => free(x) && eq.includes(x.e) && notBan(x));
-      if (!c.length) c = allEx().filter(x => free(x) && notBan(x));
-      if (!c.length) c = allEx().filter(free);
-      if (!c.length) return;
-      // en core y movilidad, evitar repetir la misma familia (p. ej. dos "Plancha" o dos "Paseo")
-      if (p === 'core' || p === 'mob' || p === 'plio' || p[0] === 'f') {
-        const fam = x => norm(x.n).split(' ')[0], seen = new Set(items.map(i => fam(exById(i.exId))));
-        const varied = c.filter(x => !seen.has(fam(x)));
-        if (varied.length) c = varied;
-      }
-      const x = c[Math.floor(Math.random() * c.length)]; used.add(x.id);
-      const d = defs(x);
-      if (f === 'hiit') Object.assign(d, {sets:3, reps:'40s', rest:20});
-      if (f === 'prefut' && p === 'calf') d.reps = '15-20';
-      items.push({exId:x.id, ...d});
-    });
+    pats.forEach(p => add(p, eq, f));
   });
-  if (gen.min) fitTime(items, gen.min);
+  let circ = has('hiit') ? {...CIRC} : null;
+  if (gen.fin && !has('hiit')) { ['cond','core','cond'].forEach(p => add(p, baseEq, 'fin', {sets:3, reps:'30s', rest:15, b:'circ', fin:'f'})); circ = {rounds:3, work:30, rest:15, restR:45}; }
+  if (gen.cool && !(has('mob') && !combo)) ['mob','mob'].forEach(p => add(p, ['pc','banda'], 'cool', {sets:1, rest:0, b:'cool', fin:'c'}));
+  items.forEach(it => { if (it.b === 'circ') { it.rest = (circ || CIRC).rest; if (!isTimed(it.reps) && it.fin !== 'f' && !exById(it.exId).r) it.reps = (circ || CIRC).work + 's'; } });
+  sortBlocks(items);
+  if (gen.min) fitTime(items, gen.min, circ);
+  items.forEach(it => delete it.fin);
   if (gen.ss) {   // empareja ejercicios de fuerza consecutivos (p. ej. pecho + espalda)
-    const str = it => !['mob','plio','fwarm','fres','cond','core'].includes(exById(it.exId).p);
+    const str = it => bOf(it) === 'str' && !['mob','plio','fwarm','fres','cond','core'].includes(exById(it.exId).p);
     for (let k = 0; k < items.length - 1; k++) if (str(items[k]) && str(items[k + 1])) { items[k].ss = true; items[k].rest = 10; k++; }
   }
   const main = fs.find(f => f !== 'mob' && f !== 'core');
   const type = main ? ({cali:'cali', hiit:'hiit', futbol:'futbol'}[main] || 'gym') : (fs.includes('mob') ? 'mob' : 'gym');
-  draft = {id:(draft && draft.gen) ? draft.id : uid(), name:'⚡ ' + fs.map(f => GEN[f][0]).join(' + '), type, items, gen:true};
+  draft = {id:(draft && draft.gen) ? draft.id : uid(), name:'⚡ ' + fs.map(f => GEN[f][0]).join(' + '), type, items, bo:BORD.slice(), gen:true};
+  if (items.some(it => it.b === 'circ')) draft.circ = circ || {...CIRC};
   tmpBlocked = Object.keys(EQ).filter(k => !baseEq.includes(k));
   closeModal(); go('edit');
 }
@@ -607,13 +758,15 @@ function doGen(){
 /* ---------- combinar rutinas ---------- */
 function edCombine(){
   const others = S.routines.filter(r => r.id !== draft.id);
-  modal(`<h3>🔗 Combinar con otra rutina</h3><p class="muted">Sus ejercicios se añaden a esta. Las de movilidad van al inicio (calentamiento); el resto, al final.</p>` +
+  modal(`<h3>🔗 Combinar con otra rutina</h3><p class="muted">Sus ejercicios se añaden a esta, cada uno en su bloque (calentamiento, fuerza, circuito…).</p>` +
     (others.map(r => `<button class="pitem" onclick="doCombine('${r.id}')"><span>${(TYPES[r.type]||TYPES.otro).i} ${esc(r.name)}</span><small>${r.items.length} ej.</small></button>`).join('') || '<p class="muted">No hay otras rutinas guardadas.</p>'));
 }
 function doCombine(id){
   const r = S.routines.find(x => x.id === id), items = clone(r.items);
   if (r.type === 'mob') { draft.items = items.concat(draft.items); draft.name = r.name + ' + ' + draft.name; }
   else { draft.items = draft.items.concat(items); draft.name = draft.name + ' + ' + r.name; }
+  if (r.circ && !draft.circ) draft.circ = clone(r.circ);
+  sortBlocks(draft.items, draft.bo || BORD);
   closeModal(); render();
 }
 
@@ -626,19 +779,25 @@ function workSec(reps){
   return (avg * 3.5 + 10) * sides;               // repeticiones
 }
 // en sprints cada repetición incluye volver caminando (x4)
-const estMin = items => items.reduce((t, i) => t + 45 + i.sets * workSec(i.reps) * (exById(i.exId).p === 'fvel' ? 4 : 1) + Math.max(0, i.sets - 1) * (i.ss ? 10 : (+i.rest || 0)), 0) / 60;
-// Recorta la rutina hasta que quepa en los minutos dados: primero baja series, luego quita accesorios
-function fitTime(items, minutes){
+// el circuito se calcula por rondas: rondas × (estaciones × trabajo + descansos) + descanso entre rondas
+const estMin = (items, circ) => {
+  const c = circ || CIRC, n = items.filter(i => bOf(i) === 'circ').length;
+  const lin = items.filter(i => bOf(i) !== 'circ').reduce((t, i) => t + 45 + i.sets * workSec(i.reps) * (exById(i.exId).p === 'fvel' ? 4 : 1) + Math.max(0, i.sets - 1) * (i.ss ? 10 : (+i.rest || 0)), 0);
+  return (lin + (n ? 45 + c.rounds * (n * c.work + (n - 1) * c.rest) + (c.rounds - 1) * c.restR : 0)) / 60;
+};
+// Recorta la rutina hasta que quepa en los minutos dados: primero baja series, luego quita bloques opcionales y accesorios
+function fitTime(items, minutes, circ){
   const pr = p => ({eh:1,ev:1,th:1,tv:1,sq:1,hi:1,cond:1,ftec:1,fvel:1,un:2,gl:2,core:2,mob:2,plio:2,fwarm:2,fres:2,fprev:2}[p] || 3);
-  for (let guard = 0; guard < 200 && estMin(items) > minutes; guard++) {
-    const big = items.find(i => i.sets > 3); if (big) { big.sets--; continue; }
+  for (let guard = 0; guard < 200 && estMin(items, circ) > minutes; guard++) {
+    const big = items.find(i => i.sets > 3 && bOf(i) !== 'circ'); if (big) { big.sets--; continue; }
     if (items.length > 3) {
       let idx = 0, worst = -1;
-      const mobs = items.filter(it => exById(it.exId).p === 'mob').length;
-      items.forEach((it, k) => { const p = exById(it.exId).p, q = p === 'mob' && mobs > 2 ? 4 : pr(p); if (q >= worst) { worst = q; idx = k; } });
+      const mobs = items.filter(it => exById(it.exId).p === 'mob').length, warms = items.filter(it => it.fin === 'w').length;
+      items.forEach((it, k) => { const p = exById(it.exId).p, q = it.fin ? {f:6, c:5, p:3.5, w:warms > 2 ? 4.5 : 1.5}[it.fin] : p === 'mob' && mobs > 2 ? 4 : pr(p); if (q >= worst) { worst = q; idx = k; } });
       items.splice(idx, 1); continue;
     }
-    const two = items.find(i => i.sets > 2); if (two) { two.sets--; continue; }
+    if (circ && circ.rounds > 2 && items.some(i => bOf(i) === 'circ')) { circ.rounds--; continue; }
+    const two = items.find(i => i.sets > 2 && bOf(i) !== 'circ'); if (two) { two.sets--; continue; }
     break;
   }
   return items;
@@ -687,7 +846,7 @@ function vPlan(){
 function planAdd(i){
   modal(`<h3>Añadir al ${DIAS[i].toLowerCase()}</h3><label>Actividad</label><div class="chips">${Object.entries(TYPES).map(([k, t]) =>
       `<button class="chip" onclick="planPush(${i},'t:${k}')">${t.i} ${k === 'gym' ? 'Pesas (libre)' : t.n}</button>`).join('')}</div>
-    <label>Rutina</label>${S.routines.map(r => `<button class="pitem" onclick="planPush(${i},'r:${r.id}')"><span>${(TYPES[r.type]||TYPES.otro).i} ${esc(r.name)}</span><small>~${Math.round(estMin(r.items))} min</small></button>`).join('') || '<p class="muted">No tienes rutinas guardadas.</p>'}`);
+    <label>Rutina</label>${S.routines.map(r => `<button class="pitem" onclick="planPush(${i},'r:${r.id}')"><span>${(TYPES[r.type]||TYPES.otro).i} ${esc(r.name)}</span><small>~${Math.round(estMin(r.items, r.circ))} min</small></button>`).join('') || '<p class="muted">No tienes rutinas guardadas.</p>'}`);
 }
 function planPush(i, str){ (S.plan[i] = S.plan[i] || []).includes(str) || S.plan[i].push(str); save(); closeModal(); render(); }
 function planDel(i, str){ S.plan[i] = (S.plan[i] || []).filter(x => x !== str); save(); render(); }
@@ -840,11 +999,15 @@ function vProgress(){
 }
 
 /* ---------- TEMPORIZADOR DE INTERVALOS ---------- */
-var it = {work:40, rest:20, rounds:3, names:[], fromActive:false, ph:null, done:false};
+var it = {work:40, rest:20, restR:0, rounds:3, names:[], idx:null, fromActive:false, ph:null, done:false};
 let wakeLock = null;
 function openIntervals(fromActive){
-  it.fromActive = !!(fromActive && S.active); it.done = false; it.ph = null;
-  if (it.fromActive) {
+  it.fromActive = !!(fromActive && S.active); it.done = false; it.ph = null; it.idx = null; it.restR = 0;
+  const ci = it.fromActive ? circIdx() : [];
+  if (ci.length) {   // circuito de la rutina: sus estaciones, rondas y tiempos
+    const c = S.active.circ || CIRC;
+    Object.assign(it, {idx:ci, names:ci.map(i => exById(S.active.ex[i].exId).n), rounds:c.rounds, work:c.work, rest:c.rest, restR:c.restR});
+  } else if (it.fromActive) {
     const ex = S.active.ex;
     it.names = ex.map(e => exById(e.exId).n);
     it.rounds = Math.max(1, ...ex.map(e => e.sets.length));
@@ -853,7 +1016,7 @@ function openIntervals(fromActive){
   } else it.names = [];
   go('tmr');
 }
-const tmrTotal = () => { const n = Math.max(1, it.names.length), k = it.rounds * n; return Math.round((10 + k * it.work + (k - 1) * it.rest) / 60); };
+const tmrTotal = () => { const n = Math.max(1, it.names.length), k = it.rounds * n, rr = it.restR && n > 1 ? it.restR : it.rest; return Math.round((10 + k * it.work + (k - it.rounds) * it.rest + (it.rounds - 1) * rr) / 60); };
 function vTmr(){
   if (it.ph) return tmrRun();
   if (it.done) return `<section class="tmr work"><div class="tph">¡TERMINADO! 🎉</div><div class="tname">${it.rounds} rondas · ~${tmrTotal()} min</div></section>
@@ -864,6 +1027,7 @@ function vTmr(){
     <div class="chips">${[[20,10,8,'Tabata 20/10'],[30,30,6,'30/30'],[40,20,4,'40/20'],[45,15,4,'45/15']].map(([w, r, n, l]) =>
       `<button class="chip ${it.work === w && it.rest === r ? 'on' : ''}" onclick="Object.assign(it,{work:${w},rest:${r},rounds:${n}});render()">${l}</button>`).join('')}</div>
     <div class="row3">${inp('work', 'Trabajo (s)')}${inp('rest', 'Descanso (s)')}${inp('rounds', 'Rondas')}</div>
+    ${it.names.length > 1 ? `<div class="row3">${inp('restR', 'Entre rondas (s)')}</div><p class="muted">0 = igual que el descanso normal.</p>` : ''}
     ${it.names.length ? `<label>Estaciones por ronda (${it.names.length})</label><section class="card" style="padding:4px 12px">${it.names.map((n, i) => `<div class="stat"><span>${i + 1}. ${esc(n)}</span></div>`).join('')}</section>`
       : '<p class="muted" style="margin:8px 0">Sin ejercicios: solo cuenta trabajo y descanso. Si lo abres desde un entrenamiento en curso, usa sus ejercicios como estaciones.</p>'}
     <p class="last" style="font-size:14px">Duración: ~<span id="ttot">${tmrTotal()}</span> min</p>
@@ -874,8 +1038,9 @@ function tmrStart(){
   const names = it.names.length ? it.names : [''], list = [{k:'prep', s:10, n:names[0], r:1, i:0}];
   for (let r = 1; r <= it.rounds; r++) names.forEach((n, i) => {
     list.push({k:'work', s:it.work, n, r, i});
-    const last = r === it.rounds && i === names.length - 1;
-    if (!last && it.rest) list.push({k:'rest', s:it.rest, n:names[(i + 1) % names.length], r, i});
+    const last = r === it.rounds && i === names.length - 1, endR = i === names.length - 1 && names.length > 1;
+    const s = endR && it.restR ? it.restR : it.rest;
+    if (!last && s) list.push({k:'rest', s, n:(endR ? '🔁 Nueva ronda · ' : '') + names[(i + 1) % names.length], r, i});
   });
   it.ph = {list, idx:0, end:Date.now() + 10000, paused:0, lb:null};
   beep(660, .15);
@@ -912,7 +1077,8 @@ function tmrFinish(){
   it.ph = null; it.done = true; beep(990, .8); navigator.vibrate && navigator.vibrate([300, 100, 300, 100, 300]);
   if (wakeLock) wakeLock.release().catch(() => {});
   if (it.fromActive && S.active) {   // marca como hechas las series cubiertas por las rondas
-    S.active.ex.forEach(e => e.sets.forEach((s, r) => { if (r < it.rounds && !s.d) { s.d = true; s.r = s.r || it.work + 's'; } }));
+    S.active.ex.forEach((e, k) => { if (it.idx && !it.idx.includes(k)) return;
+      for (let r = 0; r < it.rounds; r++) { const s = e.sets[r] || (it.idx ? (e.sets[r] = {w:'', r:'', d:false}) : null); if (s && !s.d) { s.d = true; s.r = s.r || (isTimed(e.reps) ? it.work + 's' : parseInt(e.reps) || it.work + 's'); } } });
     save();
   }
   render();
@@ -923,7 +1089,73 @@ function tmrFinish(){
 const e1 = (w, r) => { w = parseFloat(w); r = parseInt(r); return w > 0 && r > 0 ? w * (1 + Math.min(r, 12) / 30) : 0; };
 const bestE1 = exId => Math.max(0, ...S.sessions.flatMap(s => (s.ex || []).filter(e => e.exId === exId).flatMap(e => e.sets.map(z => e1(z.w, z.r)))));
 const wkStart = d => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return ymd(x); };
+/* ---------- PROGRAMACIÓN POR BLOQUES (mesociclo) ---------- */
+// cada semana: [series, reps, RPE objetivo] para los ejercicios principales; la última es de descarga
+const PROG = {
+  hyp:{n:'Hipertrofia', d:'Ganar músculo: el volumen (series) sube cada semana con repeticiones medias.', acc:'10-15',
+    4:[[3,'10-12',7],[4,'10-12',8],[4,'8-10',9],[2,'10',6]],
+    6:[[3,'12-15',7],[3,'10-12',7],[4,'10-12',8],[4,'8-10',8],[4,'8-10',9],[2,'10',6]]},
+  str:{n:'Fuerza', d:'Más peso y menos repeticiones cada semana. Descansos largos (2–3 min).', acc:'8-12',
+    4:[[4,'6-8',7],[4,'5-6',8],[5,'3-5',9],[2,'5',6]],
+    6:[[3,'8',7],[4,'6-8',7],[4,'5-6',8],[5,'4-5',8],[5,'3',9],[2,'5',6]]},
+  pow:{n:'Fuerza y potencia (fútbol)', d:'Pocas repeticiones a máxima velocidad y más saltos cada semana. Ideal si juegas al fútbol.', acc:'8-12',
+    4:[[3,'6',7],[4,'5',8],[5,'3',8],[2,'3',6]],
+    6:[[3,'6',7],[4,'5',7],[4,'4',8],[5,'3',8],[5,'2-3',9],[2,'3',6]]}
+};
+const MAINP = ['eh','ev','th','tv','sq','hi'], ACCP = ['un','gl','lat','bi','tri','calf'];
+// estado de la programación hoy: null si no hay; {on} si estamos dentro del bloque
+function progNow(){
+  const g = S.prog; if (!g || !PROG[g.kind]) return null;
+  const wk = Math.floor((new Date(ymd() + 'T12:00') - new Date(g.start + 'T12:00')) / (7 * 864e5)) + 1;
+  if (wk < 1) return {soon:true, kind:g.kind, weeks:g.weeks};
+  if (wk > g.weeks) return {ended:true, kind:g.kind, weeks:g.weeks};
+  return {on:true, wk, weeks:g.weeks, kind:g.kind, row:PROG[g.kind][g.weeks][wk - 1], dl:wk === g.weeks};
+}
+// ajusta un ejercicio de la rutina a la semana actual (solo fuerza; calentamiento, circuito, core y movilidad no cambian)
+function progApply(it, P){
+  const p = exById(it.exId).p, b = bOf(it), [s, reps, rpe] = P.row;
+  if (p === 'plio' && P.kind === 'pow') { it.sets = P.dl ? 2 : Math.min(5, 2 + P.wk); if (P.dl) it.dl = true; return; }
+  if (b !== 'str') return;
+  if (MAINP.includes(p)) { it.sets = s; it.reps = reps; if (P.kind !== 'hyp' && parseInt(reps) <= 5) it.rest = Math.max(+it.rest || 0, 150); }
+  else if (ACCP.includes(p)) { it.sets = P.dl ? 2 : 3; it.reps = PROG[P.kind].acc; }
+  else return;
+  it.rpe = rpe; if (P.dl) it.dl = true;
+}
+var pg = {kind:'hyp', weeks:4, next:false};
+function progCard(){
+  const P = progNow(); if (!P) return '';
+  if (P.soon) return `<section class="card" onclick="openProg()" style="cursor:pointer"><b>📆 ${PROG[P.kind].n}</b><p class="muted">Tu bloque de ${P.weeks} semanas empieza el lunes.</p></section>`;
+  if (P.ended) return `<section class="card accent"><b>📆 ¡Terminaste tu bloque de ${P.weeks} semanas! 🎉</b><p class="muted">Empieza otro (puedes cambiar el objetivo) o quita la programación.</p><button class="btn full" onclick="openProg()">Planificar el siguiente bloque</button></section>`;
+  const [s, r, rpe] = P.row;
+  return `<section class="card ${P.dl ? 'blocked' : 'accent'}" onclick="openProg()" style="cursor:pointer"><div class="exh"><b>📆 ${PROG[P.kind].n} · Semana ${P.wk} de ${P.weeks}</b><span class="muted">ver ›</span></div>
+    <div class="pbar"><div style="width:${Math.round(P.wk / P.weeks * 100)}%"></div></div>
+    <p style="font-size:14px">${P.dl ? `🔄 <b>Semana de descarga</b>: ${s}×${r} y pesos al ~90 %. Toca recuperar para el próximo bloque.` : `Esta semana: <b>${s} series × ${r}</b> en los ejercicios principales · esfuerzo RPE ${rpe}/10`}</p></section>`;
+}
+function openProg(){ if (S.prog) pg = {kind:S.prog.kind, weeks:S.prog.weeks, next:false}; modal(`<h3>📆 Programación por bloques</h3><div id="pgb"></div>`); progBody(); }
+function progBody(){
+  const P = progNow(), act = P && (P.on || P.soon), pr = PROG[pg.kind];
+  $('#pgb').innerHTML = `${P && P.on ? `<div class="tipbox">En curso: <b>${PROG[P.kind].n}</b>, semana ${P.wk} de ${P.weeks}.</div>` : ''}
+    <p class="muted">Durante el bloque, cuando empiezas una rutina de pesas o calistenia, la app ajusta las series y reps de los ejercicios de fuerza según la semana. Tus rutinas no se modifican. La última semana es de descarga.</p>
+    <label>Objetivo</label><div class="chips">${Object.entries(PROG).map(([k, v]) => `<button class="chip ${pg.kind === k ? 'on' : ''}" onclick="pg.kind='${k}';progBody()">${v.n}</button>`).join('')}</div>
+    <p class="muted">${pr.d}</p>
+    <label>Duración</label><div class="chips">${[4, 6].map(w => `<button class="chip ${pg.weeks === w ? 'on' : ''}" onclick="pg.weeks=${w};progBody()">${w} semanas (${w - 1} + 1 descarga)</button>`).join('')}</div>
+    <label>Empieza</label><div class="chips"><button class="chip ${pg.next ? '' : 'on'}" onclick="pg.next=false;progBody()">Esta semana</button><button class="chip ${pg.next ? 'on' : ''}" onclick="pg.next=true;progBody()">La próxima semana</button></div>
+    <section class="card" style="padding:4px 12px">${pr[pg.weeks].map(([s, r, rpe], k) => `<div class="stat"><span>Semana ${k + 1}${k === pg.weeks - 1 ? ' 🔄' : ''}</span><span>${s} × ${r}</span><span class="muted">RPE ${rpe}</span></div>`).join('')}
+      <div class="stat"><span class="muted">Accesorios</span><span class="muted">3 × ${pr.acc} (descarga: 2)</span></div>
+      ${pg.kind === 'pow' ? `<div class="stat"><span class="muted">Saltos</span><span class="muted">3 → 4 → 5 series</span></div>` : ''}</section>
+    <button class="btn full" onclick="startProg()">${act ? 'Reiniciar con estos ajustes' : 'Empezar bloque'}</button>
+    ${S.prog ? `<button class="btn danger full" onclick="stopProg()">Quitar programación</button>` : ''}`;
+}
+function startProg(){
+  const P = progNow();
+  if (P && P.on && !confirm('¿Reiniciar el bloque desde la semana 1?')) return;
+  const d = new Date(wkStart(ymd()) + 'T12:00'); if (pg.next) d.setDate(d.getDate() + 7);
+  S.prog = {kind:pg.kind, weeks:pg.weeks, start:ymd(d)}; save(); closeModal(); render(); toast('📆 Bloque programado');
+}
+function stopProg(){ if (confirm('¿Quitar la programación? Tus rutinas vuelven a sus series y reps normales.')) { S.prog = null; save(); closeModal(); render(); } }
+
 function deloadTip(){
+  const P = progNow(); if (P && (P.on || P.soon)) return '';   // la programación ya incluye su descarga
   const cur = wkStart(ymd()); let streak = 0;
   for (let i = 1; i <= 6; i++) {
     const d = new Date(cur + 'T12:00'); d.setDate(d.getDate() - 7 * i);
@@ -1048,12 +1280,18 @@ function delFood(id){ S.food = S.food.filter(f => f.id !== id); save(); render()
 const b64e = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64d = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
 function routineText(r){
-  return `${(TYPES[r.type] || TYPES.otro).i} *${r.name}* · ~${Math.round(estMin(r.items))} min\n\n` +
-    r.items.map((it, k) => `${k + 1}. ${exById(it.exId).n} — ${it.sets}×${it.reps}${it.ss ? ' 🔗 (superserie con el siguiente)' : +it.rest ? ' · desc. ' + it.rest + 's' : ''}`).join('\n');
+  const mb = multiBlock(r.items), c = r.circ || CIRC; let prev = null;
+  return `${(TYPES[r.type] || TYPES.otro).i} *${r.name}* · ~${Math.round(estMin(r.items, r.circ))} min\n` +
+    r.items.map((it, k) => { const b = bOf(it); let h = '';
+      if (b !== prev && (mb || b === 'circ')) h = `\n${BLK[b].i} *${BLK[b].n}*${b === 'circ' ? ` — ${c.rounds} rondas · ${c.work}s / ${c.rest}s · ${c.restR}s entre rondas` : ''}\n`;
+      prev = b;
+      return h + `${k + 1}. ${exById(it.exId).n} — ${b === 'circ' ? it.reps : it.sets + '×' + it.reps}${it.ss ? ' 🔗 (superserie con el siguiente)' : b !== 'circ' && +it.rest ? ' · desc. ' + it.rest + 's' : ''}`; }).join('\n');
 }
 function routineLink(r){
   const ids = new Set(r.items.map(i => i.exId));
-  const pack = {n:r.name, t:r.type, i:r.items.map(i => [i.exId, i.sets, i.reps, i.rest, i.ss ? 1 : 0]), c:S.custom.filter(c => ids.has(c.id))};
+  const pack = {n:r.name, t:r.type, i:r.items.map(i => [i.exId, i.sets, i.reps, i.rest, i.ss ? 1 : 0, bOf(i)]), c:S.custom.filter(c => ids.has(c.id))};
+  if (r.circ) pack.k = [r.circ.rounds, r.circ.work, r.circ.rest, r.circ.restR];
+  if (r.bo) pack.o = r.bo;
   return location.href.split('#')[0] + '#r=' + b64e(pack);
 }
 var shareTxt = '';
@@ -1076,9 +1314,12 @@ function checkImport(){
     const d = b64d(m[1]);
     const cs = (d.c || []).filter(c => c && /^c-[a-z0-9]{1,16}$/.test(c.id) && c.n && PAT[c.p] && EQ[c.e]).map(c => ({id:c.id, n:String(c.n).slice(0, 60), p:c.p, e:c.e}));
     const known = id => typeof id === 'string' && (EX.some(x => x.id === id) || S.custom.some(x => x.id === id) || cs.some(x => x.id === id));
-    const items = (d.i || []).filter(i => Array.isArray(i) && known(i[0])).slice(0, 40).map(i => ({exId:i[0], sets:Math.min(10, Math.max(1, +i[1] || 3)), reps:String(i[2] ?? '10').slice(0, 20), rest:Math.min(600, Math.max(0, +i[3] || 0)), ...(i[4] === 1 ? {ss:true} : {})}));
+    const items = (d.i || []).filter(i => Array.isArray(i) && known(i[0])).slice(0, 40).map(i => ({exId:i[0], sets:Math.min(10, Math.max(1, +i[1] || 3)), reps:String(i[2] ?? '10').slice(0, 20), rest:Math.min(600, Math.max(0, +i[3] || 0)), ...(i[4] === 1 ? {ss:true} : {}), ...(BLK[i[5]] ? {b:i[5]} : {})}));
     if (!items.length) throw 0;
     inc = {name:String(d.n || 'Rutina compartida').slice(0, 60), type:TYPES[d.t] ? d.t : 'gym', items, cs};
+    const lim = (v, a, b, def) => Math.min(b, Math.max(a, +v || def));
+    if (Array.isArray(d.k)) inc.circ = {rounds:lim(d.k[0], 1, 20, 3), work:lim(d.k[1], 5, 600, 40), rest:lim(d.k[2], 0, 600, 20), restR:lim(d.k[3], 0, 900, 60)};
+    if (Array.isArray(d.o) && d.o.length === BORD.length && BORD.every(b => d.o.includes(b))) inc.bo = d.o.slice();
   } catch(e) { history.replaceState(null, '', location.pathname + location.search); return; }
   const nm = id => (inc.cs.find(c => c.id === id) || exById(id)).n;
   modal(`<h3>📥 Rutina compartida</h3><p><b>${esc(inc.name)}</b> · ${inc.items.length} ejercicios</p>
@@ -1089,7 +1330,9 @@ function checkImport(){
 function dropIncoming(){ inc = null; history.replaceState(null, '', location.pathname + location.search); closeModal(); }
 function saveIncoming(){
   inc.cs.forEach(c => { if (!S.custom.some(x => x.id === c.id)) S.custom.push(c); });
-  S.routines.push({id:uid(), name:inc.name, type:inc.type, items:inc.items});
+  const r = {id:uid(), name:inc.name, type:inc.type, items:inc.items};
+  if (inc.circ) r.circ = inc.circ; if (inc.bo) r.bo = inc.bo;
+  S.routines.push(r);
   save(); dropIncoming(); go('rut');
 }
 

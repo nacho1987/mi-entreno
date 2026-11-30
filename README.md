@@ -3,6 +3,13 @@
 App web para registrar gimnasio, fútbol, HIIT, calistenia y movilidad, con alternativas cuando una máquina está ocupada.
 Funciona sin conexión y se puede instalar en el celular como una app.
 
+## Novedades (v8)
+
+- **🧱 Rutinas por bloques**: 🔥 Calentamiento · ⚡ Potencia / pliometría · 🏋️ Fuerza · 🔁 Circuito / HIIT · 🧘 Vuelta a la calma. En el editor cada bloque tiene su cabecera, se puede subir o bajar, y cada ejercicio se puede pasar a otro bloque.
+- **🔁 Circuito por rondas**: el bloque de circuito tiene rondas, segundos de trabajo, descanso entre ejercicios y descanso entre rondas. En la sesión se marca ronda a ronda o con el temporizador.
+- **⚡ Generador con estructura**: opciones para añadir calentamiento, potencia, circuito final y vuelta a la calma.
+- **📆 Programación por bloques**: elige Hipertrofia, Fuerza o Fuerza y potencia (fútbol), de 4 o 6 semanas. Cada semana la app ajusta series, reps y RPE de los ejercicios de fuerza; la última semana es de descarga (pesos al ~90 %).
+
 ## Novedades (v6)
 
 - **🏠 Mi gimnasio**: marca el equipo que no tienes y excluye ejercicios; el generador y las alternativas solo proponen lo que puedes hacer.
