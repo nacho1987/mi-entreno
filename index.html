@@ -81,6 +81,13 @@ a.link{color:var(--ac)}
 .tmr.work{background:#14361f;border:2px solid var(--ac)}.tmr.rest{background:#1c2433;border:2px solid #60a5fa}.tmr.prep{background:#33290f;border:2px solid var(--warn)}
 .tph{font-size:18px;font-weight:700;letter-spacing:2px}.tbig{font-size:88px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
 .tname{font-size:21px;font-weight:600;margin:6px 0}
+/* superseries, calentamiento, notas, aviso */
+.card.ss{border-left:4px solid #a78bfa}.sstag{color:#a78bfa;font-size:12px;font-weight:600;margin-bottom:4px}
+.sslink{display:block;margin:-4px auto 6px;background:transparent;border:1px dashed var(--line);color:var(--mu);border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer}
+.sslink.on{border:1px solid #a78bfa;color:#a78bfa}
+.wu{background:#2a1f0f;border:1px dashed var(--warn);color:var(--warn);border-radius:8px;padding:7px 10px;font-size:12px;margin-top:8px;cursor:pointer}
+.wu.done{opacity:.45}.note{font-size:12px;color:#c4b5fd;margin-top:3px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:140px;background:#2e2350;border:1px solid #a78bfa;color:var(--tx);padding:10px 16px;border-radius:12px;z-index:9;font-size:14px;max-width:90%}
 details summary{cursor:pointer;list-style:none}details summary::-webkit-details-marker{display:none}
 details[open] summary{margin-bottom:8px}
 </style>
@@ -89,6 +96,7 @@ details[open] summary{margin-bottom:8px}
 <header><h1>💪 Mi Entreno</h1><span class="muted" id="hdate"></span></header>
 <main id="view"></main>
 
+<div id="toast" class="hidden"></div>
 <div id="timer" class="hidden"><span>⏱ Descanso</span><b id="tleft">0:00</b>
   <button class="btn sm ghost" onclick="addRest()">+15s</button><button class="btn sm" onclick="skipRest()">Saltar</button></div>
 
@@ -220,6 +228,9 @@ function fixS(){
   S.plan = Array.isArray(S.plan) ? S.plan : [[], [], [], [], [], [], []];
   S.body = Object.assign({w:0, h:0, age:0, sex:'m', act:1.2, goal:'keep', log:[]}, S.body || {});
   S.body.log = S.body.log || [];
+  // Mi gimnasio: equipo que NO hay y ejercicios que no quiero que me propongan
+  S.gym = Object.assign({noEq:[], ban:[]}, S.gym || {});
+  S.notes = S.notes || {};   // notas por ejercicio (ajustes de máquina, agarre...)
 }
 fixS();
 // migración: antes los ejercicios de movilidad tenían 1 sola serie
@@ -232,6 +243,22 @@ const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 save();
 
 var tab = 'hoy', draft = null, pick = null, tmpBlocked = [];
+const hasEq = e => !S.gym.noEq.includes(e);
+const okEx = x => hasEq(x.e) && !S.gym.ban.includes(x.id);
+let toastT = null;
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 2600); }
+// etiquetas de superserie: los ejercicios con ss=true van encadenados con el siguiente
+function ssLabels(list){
+  const out = list.map(() => null); let L = 0;
+  for (let i = 0; i < list.length - 1; i++) {
+    if (!list[i].ss || (i > 0 && list[i - 1].ss)) continue;
+    let j = i; while (j + 1 < list.length && list[j].ss) j++;
+    const letter = 'ABCDEFGH'[L++ % 8];
+    for (let k = i; k <= j; k++) out[k] = {L:letter, k:k - i + 1, n:j - i + 1};
+  }
+  return out;
+}
+const inChainNext = (list, i) => !!(list[i].ss && i + 1 < list.length);
 
 /* ---------- navegación ---------- */
 function go(t){ tab = t; render(); window.scrollTo(0, 0); }
@@ -271,10 +298,10 @@ function vHoy(){
 }
 
 /* ---------- SESIÓN EN CURSO ---------- */
-function mkEx(exId, sets = 3, reps = '10', rest = 90){ return {exId, reps, rest, sets:[...Array(+sets || 1)].map(() => ({w:'', r:'', d:false}))}; }
+function mkEx(exId, sets = 3, reps = '10', rest = 90, ss = false){ const e = {exId, reps, rest, sets:[...Array(+sets || 1)].map(() => ({w:'', r:'', d:false}))}; if (ss) e.ss = true; return e; }
 function newSession(name, type, items){
   if (S.active && !confirm('Ya hay un entrenamiento en curso. ¿Descartarlo y empezar otro?')) { go('work'); return; }
-  S.active = {id:uid(), name, type, start:Date.now(), blocked:[], ex:items.map(i => mkEx(i.exId, i.sets, i.reps, i.rest))};
+  S.active = {id:uid(), name, type, start:Date.now(), blocked:[], ex:items.map(i => mkEx(i.exId, i.sets, i.reps, i.rest, i.ss))};
   save(); go('work');
 }
 function startRoutine(id){ const r = S.routines.find(x => x.id === id); newSession(r.name, r.type, r.items); }
@@ -293,7 +320,7 @@ function vWork(){
   return `<div class="whead"><div><h2>${(TYPES[a.type]||TYPES.otro).i} ${esc(a.name)}</h2><span id="elapsed" class="muted"></span></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${['hiit','cali'].includes(a.type) || a.ex.some(e => exById(e.exId).p === 'cond') ? `<button class="btn sm" onclick="openIntervals(true)">⏱ Intervalos</button>` : ''}<button class="btn sm warn" onclick="openBlocked()">🚫 Ocupado</button></div></div>
     ${a.blocked.length ? `<p class="muted">Ocupado hoy: ${a.blocked.map(e => EQ[e]).join(', ')}</p>` : ''}
-    ${a.ex.map(exCard).join('') || '<p class="muted" style="margin:16px 0">Añade ejercicios para empezar.</p>'}
+    ${(() => { const lb = ssLabels(a.ex); return a.ex.map((e, i) => exCard(e, i, lb[i])).join(''); })() || '<p class="muted" style="margin:16px 0">Añade ejercicios para empezar.</p>'}
     <button class="btn ghost full" onclick="addToWork()">+ Añadir ejercicio</button>
     <div class="row2"><button class="btn danger" onclick="cancelWork()">Descartar</button><button class="btn" onclick="finishWork()">Terminar ✓</button></div>`;
 }
@@ -313,16 +340,35 @@ function suggest(e){
   if (anyLow) return {w:lastW, msg:`💡 Hoy: mantén ${lastW} kg y busca llegar a ${lo}+ reps en todas`};
   return {w:lastW, msg:`💡 Hoy: ${lastW} kg, intenta 1 rep más por serie (meta: ${hi})`};
 }
-function exCard(e, i){
+// series de calentamiento para el primer ejercicio pesado de tren superior y de tren inferior
+function warmup(e, i){
+  const x = exById(e.exId), up = ['eh','ev','th','tv'], low = ['sq','hi'];
+  if (![...up, ...low].includes(x.p) || !['barra','manc','maq','smith','polea','kb'].includes(x.e)) return '';
+  const grp = up.includes(x.p) ? up : low;
+  if (S.active.ex.findIndex(o => grp.includes(exById(o.exId).p)) !== i) return '';
+  const sug = suggest(e), last = lastPerf(e.exId);
+  const W = sug && sug.w ? sug.w : last ? Math.max(0, ...last.map(z => parseFloat(z.w) || 0)) : 0;
+  const step = x.e === 'manc' ? 2 : x.e === 'kb' ? 4 : 2.5, rd = v => Math.round(v / step) * step;
+  let plan;
+  if (W) {
+    plan = [[.5, 8], [.7, 5], [.85, 2]].map(([f, r]) => [rd(W * f), r]).filter(([w]) => w > (x.e === 'barra' ? 20 : 0)).map(([w, r]) => `${w} kg × ${r}`);
+    if (x.e === 'barra') plan.unshift('barra sola × 10');
+  } else plan = ['50 % × 8', '70 % × 5', '85 % × 2'];
+  return `<div class="wu ${e.wu ? 'done' : ''}" onclick="S.active.ex[${i}].wu=!S.active.ex[${i}].wu;save();render()">🔥 Calentamiento${W ? '' : ' (del peso que vayas a usar)'}: ${plan.join(' · ')} &nbsp;<b>${e.wu ? '✓ hecho' : '○'}</b></div>`;
+}
+function exCard(e, i, lb){
   const x = exById(e.exId), last = lastPerf(e.exId), isBlocked = S.active.blocked.includes(x.e), sug = suggest(e);
   const lastTxt = last ? 'Última vez: ' + last.map(s => (s.w ? s.w + 'kg×' : '') + s.r).join(', ') : '';
-  return `<section class="card ${isBlocked ? 'blocked' : ''}">
+  return `<section class="card ${isBlocked ? 'blocked' : ''} ${lb ? 'ss' : ''}">
+    ${lb ? `<div class="sstag">🔗 Superserie ${lb.L} · ${lb.k}/${lb.n}${lb.k < lb.n ? ' — sin descanso, pasa al siguiente' : ' — ahora sí descansa'}</div>` : ''}
     <div class="exh"><div><b>${esc(x.n)}</b>
-      <div class="muted">${EQ[x.e]} · ${esc(e.reps)} reps · desc. ${e.rest}s${e.from ? ' · 🔄 en vez de ' + esc(exById(e.from).n) : ''}</div>
+      <div class="muted">${EQ[x.e]} · ${esc(e.reps)} reps · ${inChainNext(S.active.ex, i) ? 'sin descanso' : 'desc. ' + e.rest + 's'}${e.from ? ' · 🔄 en vez de ' + esc(exById(e.from).n) : ''}</div>
       ${lastTxt ? `<div class="muted" style="font-size:12px;margin-top:3px">${esc(lastTxt)}</div>` : ''}
       ${sug ? `<div class="last">${esc(sug.msg)}</div>` : ''}
+      ${S.notes[x.id] ? `<div class="note">📝 ${esc(S.notes[x.id])}</div>` : ''}
       ${isBlocked ? `<div class="warnt">⚠️ ${EQ[x.e]} ocupado — toca «Cambiar»</div>` : ''}</div>
       <div class="acts"><button class="icon" title="Técnica" onclick="exInfo('${x.id}')">?</button><button class="icon" onclick="exMenu(${i})">⋯</button></div></div>
+    ${warmup(e, i)}
     <div class="sets"><div class="sh"><span>#</span><span>kg</span><span>reps</span><span></span></div>
     ${e.sets.map((s, j) => { const p = last && last[j]; return `<div class="set ${s.d ? 'done' : ''}"><span>${j + 1}</span>
       <input inputmode="decimal" value="${esc(s.w)}" placeholder="${sug && sug.w ? sug.w : p ? esc(p.w) : ''}" oninput="setVal(${i},${j},'w',this.value)">
@@ -338,7 +384,8 @@ function toggleSet(i, j){
   if (s.d) {
     if (!s.r) s.r = p ? p.r : (parseInt(e.reps) || '');
     if (!s.w) s.w = sug && sug.w ? String(sug.w) : p ? p.w : '';
-    startRest(e.rest);
+    if (inChainNext(S.active.ex, i)) { skipRest(); toast('🔗 Sin descanso → ' + exById(S.active.ex[i + 1].exId).n); }
+    else startRest(e.rest);
   }
   save(); render();
 }
@@ -361,6 +408,8 @@ function exMenu(i){
   modal(`<h3>${esc(exById(S.active.ex[i].exId).n)}</h3>
     <button class="btn ghost full" onclick="moveWork(${i},-1)">↑ Mover arriba</button>
     <button class="btn ghost full" onclick="moveWork(${i},1)">↓ Mover abajo</button>
+    ${i < S.active.ex.length - 1 ? `<button class="btn ghost full" onclick="S.active.ex[${i}].ss=!S.active.ex[${i}].ss;save();closeModal();render()">🔗 ${S.active.ex[i].ss ? 'Quitar superserie con el siguiente' : 'Hacer superserie con el siguiente'}</button>` : ''}
+    <button class="btn ghost full" onclick="closeModal();editNote('${S.active.ex[i].exId}')">📝 ${S.notes[S.active.ex[i].exId] ? 'Editar nota' : 'Añadir nota (asiento, agarre…)'}</button>
     <button class="btn ghost full" onclick="S.active.ex[${i}].sets.pop();save();closeModal();render()">− Quitar última serie</button>
     <button class="btn danger full" onclick="S.active.ex.splice(${i},1);save();closeModal();render()">Eliminar ejercicio</button>`);
 }
@@ -422,7 +471,7 @@ function saveQuick(){
 /* ---------- SELECTOR DE EJERCICIOS ---------- */
 const patOpts = sel => Object.entries(PAT).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('');
 function openPicker(o){
-  pick = {q:'', pat:o.pattern || '', blocked:tmpBlocked, ...o};
+  pick = {q:'', pat:o.pattern || '', blocked:tmpBlocked, all:false, ...o};
   modal(`<h3>${esc(o.title)}</h3>
     <input class="inp" placeholder="Buscar ejercicio..." oninput="pick.q=this.value;pickList()">
     <select class="inp" style="margin-top:8px" onchange="pick.pat=this.value;pickList()"><option value="">Todos los grupos</option>${patOpts(pick.pat)}</select>
@@ -433,9 +482,10 @@ function pickList(){
   const bl = pick.blocked, q = norm(pick.q);
   $('#pchips').innerHTML = '<small class="muted">Ocupado:</small>' + Object.entries(EQ).filter(([k]) => GYM_EQ.includes(k)).map(([k, v]) =>
     `<button class="chip ${bl.includes(k) ? 'off' : ''}" onclick="togArr(pick.blocked,'${k}');save();pickList()">${v}</button>`).join('');
-  const l = allEx().filter(x => (!pick.pat || x.p === pick.pat) && x.id !== pick.exclude && (!q || norm(x.n).includes(q)));
-  l.sort((a, b) => bl.includes(a.e) - bl.includes(b.e) || a.n.localeCompare(b.n));
-  $('#plist').innerHTML = l.map(x => `<button class="pitem ${bl.includes(x.e) ? 'dim' : ''}" onclick="doPick('${x.id}')"><span>${esc(x.n)}</span><small>${EQ[x.e]}${pick.pat ? '' : ' · ' + PAT[x.p].split(' /')[0]}</small></button>`).join('') || '<p class="muted">Nada encontrado.</p>';
+  const all = allEx().filter(x => (!pick.pat || x.p === pick.pat) && x.id !== pick.exclude && (!q || norm(x.n).includes(q)));
+  const l = pick.all || q ? all : all.filter(okEx), hidden = all.length - l.length;
+  l.sort((a, b) => !okEx(a) - !okEx(b) || bl.includes(a.e) - bl.includes(b.e) || a.n.localeCompare(b.n));
+  $('#plist').innerHTML = (hidden ? `<p class="muted" style="margin:6px 0">${hidden} ocultos por «Mi gimnasio» · <a class="link" style="cursor:pointer" onclick="pick.all=true;pickList()">mostrar todos</a></p>` : '') + l.map(x => `<button class="pitem ${bl.includes(x.e) ? 'dim' : ''}" onclick="doPick('${x.id}')"><span>${esc(x.n)}</span><small>${EQ[x.e]}${pick.pat ? '' : ' · ' + PAT[x.p].split(' /')[0]}</small></button>`).join('') || '<p class="muted">Nada encontrado.</p>';
 }
 function doPick(id){ const f = pick.onPick; closeModal(); f(id); }
 
@@ -461,13 +511,15 @@ function vEdit(){
     <p class="last" style="font-size:14px" id="estm">⏱ Duración estimada: ~${Math.round(estMin(d.items))} min</p>
     <label>Nombre<input class="inp" value="${esc(d.name)}" oninput="draft.name=this.value"></label>
     <label>Tipo<select class="inp" onchange="draft.type=this.value">${['gym','futbol','cali','mob','hiit','otro'].map(k => `<option value="${k}" ${k === d.type ? 'selected' : ''}>${TYPES[k].i} ${TYPES[k].n}</option>`).join('')}</select></label>` +
-    d.items.map((it, i) => { const x = exById(it.exId); return `<section class="card">
+    (() => { const lb = ssLabels(d.items); return d.items.map((it, i) => { const x = exById(it.exId); return `<section class="card ${lb[i] ? 'ss' : ''}">
+      ${lb[i] ? `<div class="sstag">🔗 Superserie ${lb[i].L} · ${lb[i].k}/${lb[i].n}</div>` : ''}
       <div class="exh"><div onclick="exInfo('${x.id}')" style="cursor:pointer"><b>${i + 1}. ${esc(x.n)}</b><div class="muted">${EQ[x.e]} · ${PAT[x.p]} · <span style="color:var(--ac)">técnica</span></div></div>
         <div class="acts"><button class="icon" onclick="mvItem(${i},-1)">↑</button><button class="icon" onclick="mvItem(${i},1)">↓</button><button class="icon" onclick="draft.items.splice(${i},1);render()">✕</button></div></div>
       <div class="row3"><label>Series<input class="inp" inputmode="numeric" value="${it.sets}" oninput="draft.items[${i}].sets=+this.value||1;updEst()"></label>
         <label>Reps<input class="inp" value="${esc(it.reps)}" oninput="draft.items[${i}].reps=this.value;updEst()"></label>
         <label>Descanso (s)<input class="inp" inputmode="numeric" value="${it.rest}" oninput="draft.items[${i}].rest=+this.value||0;updEst()"></label></div>
-      <button class="btn sm ghost" onclick="edSwap(${i})">🔄 Cambiar por alternativa</button></section>`; }).join('') +
+      <button class="btn sm ghost" onclick="edSwap(${i})">🔄 Cambiar por alternativa</button></section>
+      ${i < d.items.length - 1 ? `<button class="sslink ${it.ss ? 'on' : ''}" onclick="draft.items[${i}].ss=!draft.items[${i}].ss;render()">🔗 ${it.ss ? 'En superserie con el siguiente ✓' : 'Hacer superserie con el siguiente'}</button>` : ''}`; }).join(''); })() +
     `<div class="row2"><button class="btn ghost" onclick="edAdd()">+ Añadir ejercicio</button><button class="btn ghost" onclick="edCombine()">🔗 Combinar rutina</button></div>
     <div class="row2"><button class="btn ghost" onclick="go('rut')">Cancelar</button><button class="btn" onclick="saveDraft()">Guardar</button></div>
     <button class="btn full" onclick="saveDraft(true)">Guardar y empezar ▶</button>
@@ -502,14 +554,15 @@ const GEN = {
   mob:   ['Movilidad',          ['mob','mob','mob','mob','mob','mob','mob','mob'], ['mob','mob','mob','mob','mob'], 0],
   plio:  ['Pliometría',         ['plio','plio','plio','plio','plio'], ['plio','plio','plio'], 0.5]
 };
-var gen = {fs:['full'], eq:Object.keys(EQ), min:0};
-function openGen(){ modal(`<h3>⚡ Generar rutina</h3><div id="gbody"></div>`); genBody(); }
+var gen = {fs:['full'], eq:Object.keys(EQ), min:0, ss:false};
+function openGen(){ gen.eq = Object.keys(EQ).filter(hasEq); modal(`<h3>⚡ Generar rutina</h3><div id="gbody"></div>`); genBody(); }
 function genBody(){
   $('#gbody').innerHTML = `<label>Enfoque (puedes elegir varios para combinarlos)</label><div class="chips">${Object.entries(GEN).map(([k, [n]]) =>
       `<button class="chip ${gen.fs.includes(k) ? 'on' : ''}" onclick="togArr(gen.fs,'${k}');genBody()">${n}</button>`).join('')}</div>
     ${gen.fs.length > 1 ? `<p class="muted">Orden: ${sortedFs().map(f => GEN[f][0]).join(' → ')}</p>` : ''}
-    <label>Equipo disponible ahora (toca para quitar)</label><div class="chips">${Object.entries(EQ).map(([k, v]) => `<button class="chip ${gen.eq.includes(k) ? 'on' : 'off'}" onclick="togArr(gen.eq,'${k}');genBody()">${v}</button>`).join('')}</div>
+    <label>Equipo disponible ahora (toca para quitar) · <a class="link" style="cursor:pointer" onclick="openGym()">🏠 Mi gimnasio</a></label><div class="chips">${Object.entries(EQ).map(([k, v]) => `<button class="chip ${gen.eq.includes(k) ? 'on' : 'off'}" onclick="togArr(gen.eq,'${k}');genBody()">${v}</button>`).join('')}</div>
     <label>¿Cuánto tiempo tienes?</label><div class="chips">${[0, 30, 45, 60, 75, 90].map(m => `<button class="chip ${gen.min === m ? 'on' : ''}" onclick="gen.min=${m};genBody()">${m ? m + ' min' : 'Sin límite'}</button>`).join('')}</div>
+    <div class="chips"><button class="chip ${gen.ss ? 'on' : ''}" onclick="gen.ss=!gen.ss;genBody()">🔗 Superseries (ahorran tiempo y espacio)</button></div>
     <button class="btn full" onclick="doGen()" ${gen.fs.length ? '' : 'disabled style="opacity:.4"'}>Generar</button>`;
 }
 const sortedFs = () => [...gen.fs].sort((a, b) => GEN[a][3] - GEN[b][3]);
@@ -521,8 +574,10 @@ function doGen(){
     const pats = (combo && GEN[f][2]) || GEN[f][1];
     const eq = f === 'cali' ? ['pc'] : f === 'futbol' ? ['pc','balon','conos'] : baseEq;
     pats.forEach(p => {
-      let c = allEx().filter(x => x.p === p && eq.includes(x.e) && !used.has(x.id));
-      if (!c.length) c = allEx().filter(x => x.p === p && !used.has(x.id));
+      const free = x => x.p === p && !used.has(x.id), notBan = x => !S.gym.ban.includes(x.id);
+      let c = allEx().filter(x => free(x) && eq.includes(x.e) && notBan(x));
+      if (!c.length) c = allEx().filter(x => free(x) && notBan(x));
+      if (!c.length) c = allEx().filter(free);
       if (!c.length) return;
       // en core y movilidad, evitar repetir la misma familia (p. ej. dos "Plancha" o dos "Paseo")
       if (p === 'core' || p === 'mob' || p === 'plio' || p[0] === 'f') {
@@ -538,6 +593,10 @@ function doGen(){
     });
   });
   if (gen.min) fitTime(items, gen.min);
+  if (gen.ss) {   // empareja ejercicios de fuerza consecutivos (p. ej. pecho + espalda)
+    const str = it => !['mob','plio','fwarm','fres','cond','core'].includes(exById(it.exId).p);
+    for (let k = 0; k < items.length - 1; k++) if (str(items[k]) && str(items[k + 1])) { items[k].ss = true; items[k].rest = 10; k++; }
+  }
   const main = fs.find(f => f !== 'mob' && f !== 'core');
   const type = main ? ({cali:'cali', hiit:'hiit', futbol:'futbol'}[main] || 'gym') : (fs.includes('mob') ? 'mob' : 'gym');
   draft = {id:(draft && draft.gen) ? draft.id : uid(), name:'⚡ ' + fs.map(f => GEN[f][0]).join(' + '), type, items, gen:true};
@@ -567,7 +626,7 @@ function workSec(reps){
   return (avg * 3.5 + 10) * sides;               // repeticiones
 }
 // en sprints cada repetición incluye volver caminando (x4)
-const estMin = items => items.reduce((t, i) => t + 45 + i.sets * workSec(i.reps) * (exById(i.exId).p === 'fvel' ? 4 : 1) + Math.max(0, i.sets - 1) * (+i.rest || 0), 0) / 60;
+const estMin = items => items.reduce((t, i) => t + 45 + i.sets * workSec(i.reps) * (exById(i.exId).p === 'fvel' ? 4 : 1) + Math.max(0, i.sets - 1) * (i.ss ? 10 : (+i.rest || 0)), 0) / 60;
 // Recorta la rutina hasta que quepa en los minutos dados: primero baja series, luego quita accesorios
 function fitTime(items, minutes){
   const pr = p => ({eh:1,ev:1,th:1,tv:1,sq:1,hi:1,cond:1,ftec:1,fvel:1,un:2,gl:2,core:2,mob:2,plio:2,fwarm:2,fres:2,fprev:2}[p] || 3);
@@ -639,23 +698,26 @@ function vEx(){
   setTimeout(exList);
   return `<input class="inp" placeholder="Buscar ejercicio..." value="${esc(exq.q)}" oninput="exq.q=this.value;exList()">
     <select class="inp" style="margin-top:8px" onchange="exq.p=this.value;exList()"><option value="">Todos los grupos</option>${patOpts(exq.p)}</select>
-    <button class="btn ghost full" onclick="newExercise()">+ Crear ejercicio propio</button><div id="exlist"></div>`;
+    <div class="row2"><button class="btn ghost" onclick="openGym()">🏠 Mi gimnasio</button><button class="btn ghost" onclick="newExercise()">+ Ejercicio propio</button></div><div id="exlist"></div>`;
 }
 function exList(){
   const q = norm(exq.q), g = {};
   allEx().filter(x => (!exq.p || x.p === exq.p) && (!q || norm(x.n).includes(q))).forEach(x => (g[x.p] = g[x.p] || []).push(x));
   $('#exlist').innerHTML = Object.entries(g).map(([p, xs]) => `<h2>${PAT[p]}</h2><div class="card" style="padding:0 12px">${xs.map(x =>
-    `<button class="pitem" onclick="exInfo('${x.id}')"><span>${esc(x.n)}</span><small>${EQ[x.e]}</small></button>`).join('')}</div>`).join('') || '<p class="muted">Nada encontrado.</p>';
+    `<button class="pitem ${okEx(x) ? '' : 'dim'}" onclick="exInfo('${x.id}')"><span>${esc(x.n)}${S.gym.ban.includes(x.id) ? ' 🚫' : ''}${S.notes[x.id] ? ' 📝' : ''}</span><small>${EQ[x.e]}</small></button>`).join('')}</div>`).join('') || '<p class="muted">Nada encontrado.</p>';
 }
 function exInfo(id){
   const x = exById(id);
   const hist = S.sessions.filter(s => (s.ex || []).some(e => e.exId === id)).slice(-5).reverse();
   const best = Math.max(0, ...S.sessions.flatMap(s => (s.ex || []).filter(e => e.exId === id).flatMap(e => e.sets.map(z => parseFloat(z.w) || 0))));
-  const alts = allEx().filter(a => a.p === x.p && a.id !== id);
+  const alts = allEx().filter(a => a.p === x.p && a.id !== id && okEx(a)), banned = S.gym.ban.includes(id);
   const ser = exSeries(id);
   modal(`<h3>${esc(x.n)}</h3><p class="muted">${PAT[x.p]} · ${EQ[x.e]}${x.r ? ' · ' + esc(x.r) : ''}</p>
     ${TIPS[x.p] ? `<div class="tipbox">📖 ${esc(TIPS[x.p])}</div>` : ''}
     <a class="link" href="${videoUrl(x)}" target="_blank" rel="noopener">▶ Ver videos de la técnica en YouTube</a>
+    <label>📝 Mi nota (asiento, agarre, qué máquina…)<textarea class="inp" rows="2" placeholder="Ej: asiento en 4, agarre neutro" oninput="setNote('${id}',this.value)">${esc(S.notes[id] || '')}</textarea></label>
+    ${!hasEq(x.e) ? `<p class="warnt">⚠️ Tu gimnasio no tiene ${EQ[x.e].toLowerCase()} (según «Mi gimnasio»).</p>` : ''}
+    <button class="btn sm ${banned ? '' : 'ghost'}" onclick="togArr(S.gym.ban,'${id}');save();exInfo('${id}');if(tab==='ex')exList()">${banned ? '✓ Volver a proponer este ejercicio' : '🚫 No proponer este ejercicio'}</button>
     ${best ? `<p class="last" style="font-size:14px;margin-top:10px">🏆 Mejor peso: ${best} kg${bestE1(id) ? ' · 1RM estimado: ' + Math.round(bestE1(id) * 2) / 2 + ' kg' : ''}</p>` : ''}
     ${ser.length > 1 ? `<h2>Progreso (${ser.unit})</h2>${lineChart(ser)}` : ''}
     <h2>Últimas veces</h2>${hist.map(s => `<div class="stat"><span>${fdate(s.date)}</span><span class="muted">${s.ex.filter(e => e.exId === id).flatMap(e => e.sets).map(z => (z.w ? z.w + '×' : '') + z.r).join(', ')}</span></div>`).join('') || '<p class="muted">Sin registros todavía.</p>'}
@@ -671,6 +733,24 @@ function newExercise(){
 function saveExercise(){
   const n = $('#nn').value.trim(); if (!n) return;
   S.custom.push({id:'c-' + uid(), n, p:$('#np').value, e:$('#ne').value}); save(); closeModal(); render();
+}
+
+function setNote(id, v){ v = v.trim(); if (v) S.notes[id] = v.slice(0, 200); else delete S.notes[id]; save(); }
+function editNote(id){
+  modal(`<h3>📝 ${esc(exById(id).n)}</h3><p class="muted">Se mostrará cada vez que te toque este ejercicio.</p>
+    <textarea class="inp" id="nt" rows="3" placeholder="Ej: asiento en 4, agarre neutro, la máquina del fondo es mejor">${esc(S.notes[id] || '')}</textarea>
+    <button class="btn full" onclick="setNote('${id}',$('#nt').value);closeModal();render()">Guardar</button>`);
+}
+/* ---------- MI GIMNASIO ---------- */
+function openGym(){
+  modal(`<h3>🏠 Mi gimnasio</h3><p class="muted">Toca para quitar el equipo que <b>no</b> tienes (gimnasio o parque). El generador y las alternativas no lo propondrán.</p>
+    <div class="chips" id="gchips"></div><div id="gban"></div><button class="btn full" onclick="closeModal();render()">Listo</button>`);
+  gymBody();
+}
+function gymBody(){
+  $('#gchips').innerHTML = Object.entries(EQ).filter(([k]) => k !== 'pc').map(([k, v]) => `<button class="chip ${hasEq(k) ? 'on' : 'off'}" onclick="togArr(S.gym.noEq,'${k}');save();gymBody()">${v}</button>`).join('');
+  $('#gban').innerHTML = `<h2>Ejercicios excluidos (${S.gym.ban.length})</h2>` + (S.gym.ban.map(id => `<div class="stat"><span>${esc(exById(id).n)}</span><button class="btn sm ghost" onclick="togArr(S.gym.ban,'${id}');save();gymBody()">Volver a incluir</button></div>`).join('')
+    || '<p class="muted">Ninguno. Para excluir uno, ábrelo en «Ejercicios» y toca «🚫 No proponer este ejercicio».</p>');
 }
 
 /* ---------- HISTORIAL ---------- */
@@ -969,11 +1049,11 @@ const b64e = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stri
 const b64d = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
 function routineText(r){
   return `${(TYPES[r.type] || TYPES.otro).i} *${r.name}* · ~${Math.round(estMin(r.items))} min\n\n` +
-    r.items.map((it, k) => `${k + 1}. ${exById(it.exId).n} — ${it.sets}×${it.reps}${+it.rest ? ' · desc. ' + it.rest + 's' : ''}`).join('\n');
+    r.items.map((it, k) => `${k + 1}. ${exById(it.exId).n} — ${it.sets}×${it.reps}${it.ss ? ' 🔗 (superserie con el siguiente)' : +it.rest ? ' · desc. ' + it.rest + 's' : ''}`).join('\n');
 }
 function routineLink(r){
   const ids = new Set(r.items.map(i => i.exId));
-  const pack = {n:r.name, t:r.type, i:r.items.map(i => [i.exId, i.sets, i.reps, i.rest]), c:S.custom.filter(c => ids.has(c.id))};
+  const pack = {n:r.name, t:r.type, i:r.items.map(i => [i.exId, i.sets, i.reps, i.rest, i.ss ? 1 : 0]), c:S.custom.filter(c => ids.has(c.id))};
   return location.href.split('#')[0] + '#r=' + b64e(pack);
 }
 var shareTxt = '';
@@ -996,7 +1076,7 @@ function checkImport(){
     const d = b64d(m[1]);
     const cs = (d.c || []).filter(c => c && /^c-[a-z0-9]{1,16}$/.test(c.id) && c.n && PAT[c.p] && EQ[c.e]).map(c => ({id:c.id, n:String(c.n).slice(0, 60), p:c.p, e:c.e}));
     const known = id => typeof id === 'string' && (EX.some(x => x.id === id) || S.custom.some(x => x.id === id) || cs.some(x => x.id === id));
-    const items = (d.i || []).filter(i => Array.isArray(i) && known(i[0])).slice(0, 40).map(i => ({exId:i[0], sets:Math.min(10, Math.max(1, +i[1] || 3)), reps:String(i[2] ?? '10').slice(0, 20), rest:Math.min(600, Math.max(0, +i[3] || 0))}));
+    const items = (d.i || []).filter(i => Array.isArray(i) && known(i[0])).slice(0, 40).map(i => ({exId:i[0], sets:Math.min(10, Math.max(1, +i[1] || 3)), reps:String(i[2] ?? '10').slice(0, 20), rest:Math.min(600, Math.max(0, +i[3] || 0)), ...(i[4] === 1 ? {ss:true} : {})}));
     if (!items.length) throw 0;
     inc = {name:String(d.n || 'Rutina compartida').slice(0, 60), type:TYPES[d.t] ? d.t : 'gym', items, cs};
   } catch(e) { history.replaceState(null, '', location.pathname + location.search); return; }

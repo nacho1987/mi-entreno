@@ -3,6 +3,13 @@
 App web para registrar gimnasio, fútbol, HIIT, calistenia y movilidad, con alternativas cuando una máquina está ocupada.
 Funciona sin conexión y se puede instalar en el celular como una app.
 
+## Novedades (v6)
+
+- **🏠 Mi gimnasio**: marca el equipo que no tienes y excluye ejercicios; el generador y las alternativas solo proponen lo que puedes hacer.
+- **🔗 Superseries**: enlaza un ejercicio con el siguiente (en el editor, en la sesión o con la opción del generador). Sin descanso entre ellos; el descanso llega al terminar la pareja.
+- **📝 Notas por ejercicio**: ajustes de máquina, agarre, etc. Se muestran cada vez que te toca ese ejercicio.
+- **🔥 Calentamiento automático**: series de aproximación (50 %, 70 %, 85 %) para el primer ejercicio pesado de tren superior y de tren inferior.
+
 ## Novedades (v5)
 
 - **🔥 Calorías**: perfil (peso, altura, edad, sexo, actividad, objetivo), meta diaria que sube los días que entrenas, registro de comidas y proteína, gráfica de peso con tendencia. Al terminar una sesión puedes anotar las calorías de tu reloj.
