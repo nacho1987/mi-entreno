@@ -1519,9 +1519,10 @@ function routineLink(r){
   const pack = {n:r.name, t:r.type, i:r.items.map(i => [i.exId, i.sets, i.reps, i.rest, i.ss ? 1 : 0, bOf(i)]), c:S.custom.filter(c => ids.has(c.id))};
   if (r.circ) pack.k = [r.circ.rounds, r.circ.work, r.circ.rest, r.circ.restR];
   if (r.bo) pack.o = r.bo;
-  return location.href.split('#')[0] + '#r=' + b64e(pack);
+  return APP_URL + '#r=' + b64e(pack);   // siempre la dirección oficial, aunque abras la app desde otro lugar
 }
 var shareTxt = '';
+const APP_URL = 'https://nacho1987.github.io/mi-entreno/';
 function shareRoutine(id){
   const r = S.routines.find(x => x.id === id);
   shareTxt = routineText(r) + '\n\n📲 Ábrela en Mi Entreno y guárdala con un toque:\n' + routineLink(r);
