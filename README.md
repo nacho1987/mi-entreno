@@ -3,6 +3,12 @@
 App web para registrar gimnasio, fútbol, HIIT, calistenia y movilidad, con alternativas cuando una máquina está ocupada.
 Funciona sin conexión y se puede instalar en el celular como una app.
 
+## Novedades (v18)
+
+- El generador avisa cuando el límite de tiempo deja menos de 3 ejercicios de fuerza.
+- Al compartir una rutina se conserva el RPE.
+- El historial, la ficha del ejercicio y las comidas muestran el texto guardado sin interpretarlo como código.
+
 ## Novedades (v17)
 
 - **Programación**: si hay un bloque activo, al empezar una rutina eliges entre la semana del bloque o la rutina tal cual. El generador avisa si su objetivo no coincide.
