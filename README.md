@@ -3,6 +3,15 @@
 App web para registrar gimnasio, fútbol, HIIT, calistenia y movilidad, con alternativas cuando una máquina está ocupada.
 Funciona sin conexión y se puede instalar en el celular como una app.
 
+## Novedades (v17)
+
+- **Programación**: si hay un bloque activo, al empezar una rutina eliges entre la semana del bloque o la rutina tal cual. El generador avisa si su objetivo no coincide.
+- La programación ya no cambia isométricos ni ejercicios por tiempo o distancia, y conserva «por lado».
+- Los segundos y metros ya no cuentan como repeticiones (récords y sugerencias de peso).
+- La casilla gris muestra lo mismo que se guarda al tocar ✓.
+- Los pesos de la descarga no cuentan para las sugerencias ni para los avisos; sumar repeticiones cuenta como progreso.
+- «Te faltan series» no propone piernas con fútbol entre ayer y mañana, y su botón ya no deja el generador fijado en 30 min.
+
 ## Novedades (v16)
 
 **Protección de datos**

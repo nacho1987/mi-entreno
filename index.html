@@ -409,9 +409,9 @@ function vHoy(){
 
 /* ---------- SESIÓN EN CURSO ---------- */
 function mkEx(exId, sets = 3, reps = '10', rest = 90, ss = false, b){ const e = {exId, reps, rest, sets:[...Array(+sets || 1)].map(() => ({w:'', r:'', d:false}))}; if (ss) e.ss = true; if (b) e.b = b; return e; }
-function newSession(name, type, items, circ){
+function newSession(name, type, items, circ, withProg = true){
   if (S.active && !confirm('Ya hay un entrenamiento en curso. ¿Descartarlo y empezar otro?')) { go('work'); return; }
-  const P = progNow(), useP = P && P.on && ['gym','cali'].includes(type), c = circ || CIRC;
+  const P = progNow(), useP = withProg && P && P.on && ['gym','cali'].includes(type), c = circ || CIRC;
   const ex = items.map(i => {
     const it = {...i}, b = bOf(it);
     if (b === 'circ') it.sets = c.rounds; else if (useP) progApply(it, P);
@@ -424,7 +424,23 @@ function newSession(name, type, items, circ){
   if (useP) S.active.prog = {wk:P.wk, n:P.weeks, k:P.kind, dl:P.dl};
   save(); go('work');
 }
-function startRoutine(id){ const r = S.routines.find(x => x.id === id); newSession(r.name, r.type, r.items, r.circ); }
+// qué cambiaría la semana actual del bloque en esta rutina
+function progChanges(r){
+  const P = progNow(); if (!P || !P.on || !['gym','cali'].includes(r.type)) return [];
+  return r.items.map(i => { const n = {...i}; if (bOf(n) !== 'circ') progApply(n, P);
+    return +n.sets !== +i.sets || String(n.reps) !== String(i.reps) || n.rpe !== i.rpe ? {id:i.exId, a:i.sets + '×' + i.reps, b:n.sets + '×' + n.reps} : null; }).filter(Boolean);
+}
+function startRoutine(id, mode){
+  const r = S.routines.find(x => x.id === id), ch = mode ? [] : progChanges(r);
+  if (ch.length) {
+    const P = progNow();
+    return modal(`<h3>📆 ¿Cómo la haces hoy?</h3><p class="muted">Tienes activo el bloque <b>${PROG[P.kind].n}</b>, semana ${P.wk} de ${P.weeks}. Cambiaría esto:</p>
+      <section class="card" style="padding:4px 12px">${ch.map(c => `<div class="stat"><span>${esc(exById(c.id).n)}</span><span class="muted" style="text-align:right">${esc(c.a)} → <b>${esc(c.b)}</b></span></div>`).join('')}</section>
+      <button class="btn full" onclick="closeModal();startRoutine('${id}','prog')">Usar la semana ${P.wk} del bloque</button>
+      <button class="btn ghost full" onclick="closeModal();startRoutine('${id}','plain')">Hacer la rutina tal cual</button>`);
+  }
+  newSession(r.name, r.type, r.items, r.circ, mode !== 'plain');
+}
 function startFree(type){ newSession(TYPES[type].n + ' – libre', type, []); }
 
 function lastPerf(exId){
@@ -482,13 +498,37 @@ function circRound(r){
   if (v) startRest((a.circ || CIRC).restR);
   save(); render();
 }
+// ¿sesión de una semana de descarga? (sus pesos bajos no cuentan para sugerencias ni avisos)
+function isDl(s){
+  if (s.dl) return true;
+  const g = S.prog; if (!g) return false;
+  const wk = Math.floor((new Date(s.date + 'T12:00') - new Date(g.start + 'T12:00')) / (7 * 864e5)) + 1;
+  return wk === g.weeks;
+}
+// últimas series hechas por repeticiones (ignora las de tiempo, p. ej. de un circuito, y las descargas)
+function lastReps(exId){
+  for (let i = S.sessions.length - 1; i >= 0; i--) {
+    if (isDl(S.sessions[i])) continue;
+    const sets = (S.sessions[i].ex || []).filter(e => e.exId === exId).flatMap(e => e.sets).filter(z => !isTimed(z.r));
+    if (sets.length) return sets;
+  }
+  return null;
+}
+// lo que se anota al marcar sin escribir: en ejercicios por tiempo conserva la unidad («30s», «30 m»)
+const timedVal = reps => { const m = String(reps).match(/(\d+)(?:\s*-\s*\d+)?\s*(min|s|m)\b/i); return m ? m[1] + (m[2] === 's' ? 's' : ' ' + m[2]) : ''; };
+function autoFill(e, j){
+  const timed = isTimed(e.reps) || isIso(e.exId), p = ((timed ? lastPerf(e.exId) : lastReps(e.exId)) || [])[j], sug = suggest(e);
+  const pv = e.sets.slice(0, j).reverse().find(z => z.d && (z.r || z.w));
+  const base = timed ? timedVal(e.reps) || parseInt(e.reps) || '' : parseInt(e.reps) || '';
+  return {r:pv && pv.r ? pv.r : p && (!timed || isTimed(p.r)) ? p.r : base, w:pv && pv.w ? pv.w : sug && sug.w ? String(sug.w) : p ? p.w : ''};
+}
 /* Progresión: compara la última vez con el rango de reps objetivo y sugiere el peso de hoy */
 const isTimed = reps => /\d\s*(s|m|min)\b/i.test(String(reps));
 const repRange = reps => { const n = String(reps).match(/\d+/g) || ['10']; return [+n[0], +(n[1] || n[0])]; };
 const r1 = n => Math.round(n * 10) / 10;
 function suggest(e){
-  const x = exById(e.exId), last = lastPerf(e.exId);
-  if (!last || isTimed(e.reps)) return null;
+  const x = exById(e.exId), last = lastReps(e.exId);
+  if (!last || isTimed(e.reps) || isIso(e.exId)) return null;
   const [lo, hi] = repRange(e.reps), reps = last.map(s => parseInt(s.r) || 0);
   const allTop = reps.every(r => r >= hi), anyLow = reps.some(r => r < lo);
   const lastW = Math.max(0, ...last.map(s => parseFloat(s.w) || 0));
@@ -534,9 +574,9 @@ function exCard(e, i, lb){
       <div class="acts"><button class="icon" title="Técnica" onclick="exInfo('${x.id}')">?</button><button class="icon" onclick="exMenu(${i})">⋯</button></div></div>
     ${warmup(e, i)}
     <div class="sets"><div class="sh"><span>#</span><span>kg</span><span>reps</span><span></span></div>
-    ${e.sets.map((s, j) => { const p = last && last[j]; return `<div class="set ${s.d ? 'done' : ''}"><span>${j + 1}</span>
-      <input inputmode="decimal" value="${esc(s.w)}" placeholder="${sug && sug.w ? sug.w : p ? esc(p.w) : ''}" oninput="setVal(${i},${j},'w',this.value)">
-      <input inputmode="numeric" value="${esc(s.r)}" placeholder="${p ? esc(p.r) : esc(parseInt(e.reps) || '')}" oninput="setVal(${i},${j},'r',this.value)">
+    ${e.sets.map((s, j) => { const f = autoFill(e, j); return `<div class="set ${s.d ? 'done' : ''}"><span>${j + 1}</span>
+      <input inputmode="decimal" value="${esc(s.w)}" placeholder="${esc(f.w)}" oninput="setVal(${i},${j},'w',this.value)">
+      <input inputmode="numeric" value="${esc(s.r)}" placeholder="${esc(f.r)}" oninput="setVal(${i},${j},'r',this.value)">
       <button class="chk" onclick="toggleSet(${i},${j})">✓</button></div>`; }).join('')}</div>
     ${x.e !== 'pc' && e.sets.some(z => !z.d) && !isTimed(e.reps) ? `<div class="row2" style="margin-top:6px"><button class="btn sm ghost" onclick="bumpW(${i},-1)">− peso</button><button class="btn sm ghost" onclick="bumpW(${i},1)">+ peso</button></div>` : ''}
     <div class="row2"><button class="btn sm ghost" onclick="addSet(${i})">+ Serie</button><button class="btn sm warn" onclick="swapEx(${i})">🔄 Cambiar (ocupado)</button></div>
@@ -547,10 +587,9 @@ function setVal(i, j, k, v){ const s = S.active.ex[i].sets[j]; s[k] = k === 'w' 
 const pendingSets = () => S.active.ex.flatMap(e => e.sets.map((s, j) => ({e, s, j}))).filter(o => !o.s.d && o.s.t && (String(o.s.r).trim() || String(o.s.w).trim()));
 // completa una serie igual que al tocar ✓: lo escrito manda; lo vacío sale de la serie anterior o de la última vez
 function fillSet(e, j){
-  const s = e.sets[j], p = (lastPerf(e.exId) || [])[j], sug = suggest(e);
-  const pv = e.sets.slice(0, j).reverse().find(z => z.d && (z.r || z.w));
-  if (!s.r) s.r = pv && pv.r ? pv.r : p ? p.r : (parseInt(e.reps) || '');
-  if (!s.w) s.w = pv && pv.w ? pv.w : sug && sug.w ? String(sug.w) : p ? p.w : '';
+  const s = e.sets[j], f = autoFill(e, j);
+  if (!s.r) s.r = f.r;
+  if (!s.w) s.w = f.w;
 }
 function toggleSet(i, j){
   const e = S.active.ex[i], s = e.sets[j];
@@ -626,9 +665,9 @@ function saveWork(){
   if ($('#incp') && $('#incp').checked) pendingSets().forEach(o => { fillSet(o.e, o.j); o.s.d = true; });
   const ex = a.ex.map(e => ({exId:e.exId, from:e.from, sets:e.sets.filter(s => s.d).map(s => ({w:s.w, r:s.r}))})).filter(e => e.sets.length);
   // récords: mejor 1RM estimado superado respecto al historial anterior
-  const prs = ex.map(e => { const prev = bestE1(e.exId), cur = Math.max(0, ...e.sets.map(z => e1(z.w, z.r)));
+  const prs = ex.map(e => { const prev = bestE1(e.exId), cur = Math.max(0, ...e.sets.map(z => e1x(e.exId, z)));
     return prev > 0 && cur > prev + .01 ? {n:exById(e.exId).n, e:Math.round(cur * 2) / 2, p:Math.round(prev * 2) / 2} : null; }).filter(Boolean);
-  addSession({id:a.id, date:ymd(new Date(a.start)), type:a.type, name:a.name, dur:Math.max(1, Math.round((Date.now() - a.start) / 60000)), rpe:+$('#rpe').value, notes:$('#notes').value, kcal:+$('#kc').value || 0, ex});
+  addSession({id:a.id, date:ymd(new Date(a.start)), type:a.type, name:a.name, dur:Math.max(1, Math.round((Date.now() - a.start) / 60000)), rpe:+$('#rpe').value, notes:$('#notes').value, kcal:+$('#kc').value || 0, ex, ...(a.prog && a.prog.dl ? {dl:true} : {})});
   S.active = null; awake(false); skipRest(); save(); closeModal(); go('hist');
   if (prs.length) modal(`<h3>🏆 ¡Nuevos récords!</h3>${prs.map(r => `<div class="stat"><span>${esc(r.n)}</span><span class="last" style="margin:0">1RM est. ${r.e} kg <span class="muted">(antes ${r.p})</span></span></div>`).join('')}<button class="btn full" style="margin-top:12px" onclick="closeModal()">¡Vamos!</button>`);
 }
@@ -769,7 +808,7 @@ function saveDraft(start){
   if (!r.items.some(it => bOf(it) === 'circ')) delete r.circ;
   const i = S.routines.findIndex(x => x.id === r.id);
   i < 0 ? S.routines.push(r) : (S.routines[i] = r);
-  save(); start ? startRoutine(r.id) : go('rut');
+  save(); go('rut'); if (start) startRoutine(r.id);
 }
 // quita la rutina y sus referencias en el plan semanal
 function dropRoutines(ids){ S.routines = S.routines.filter(r => !ids.includes(r.id)); S.plan = S.plan.map(d => (d || []).filter(x => !ids.some(id => x === 'r:' + id))); save(); }
@@ -807,7 +846,9 @@ const GOAL = {
 };
 const LVN = {1:'Principiante', 2:'Intermedio', 3:'Avanzado'};
 var gen = {fs:['full'], eq:Object.keys(EQ), min:0, ss:false, wu:true, pw:false, fin:false, cool:false, goal:'hip', lvl:2};
-function openGen(){ gen.eq = Object.keys(EQ).filter(hasEq); modal(`<h3>⚡ Generar rutina</h3><div id="gbody"></div>`); genBody(); }
+// rutina corta desde el aviso de huecos: sus ajustes no se quedan fijos para la próxima vez
+function gapGen(f){ openGen(); gen.restore = {fs:gen.fs.slice(), min:gen.min}; gen.fs = [f]; gen.min = 30; genBody(); }
+function openGen(){ if (gen.restore) { Object.assign(gen, gen.restore); delete gen.restore; } gen.eq = Object.keys(EQ).filter(hasEq); modal(`<h3>⚡ Generar rutina</h3><div id="gbody"></div>`); genBody(); }
 function togFocus(k){ togArr(gen.fs, k); if (k === 'prefut' && gen.fs.includes(k)) gen.goal = 'pf'; genBody(); }
 function genBody(){
   $('#gbody').innerHTML = `<label>Enfoque (puedes elegir varios para combinarlos)</label><div class="chips">${Object.entries(GEN).map(([k, [n]]) =>
@@ -815,6 +856,7 @@ function genBody(){
     ${gen.fs.length > 1 ? `<p class="muted">Orden: ${sortedFs().map(f => GEN[f][0]).join(' → ')}</p>` : ''}
     <label>Objetivo</label><div class="chips">${Object.entries(GOAL).map(([k, g]) => `<button class="chip ${gen.goal === k ? 'on' : ''}" onclick="gen.goal='${k}';genBody()">${g.n}</button>`).join('')}</div>
     <p class="muted">${GOAL[gen.goal].d[0].toUpperCase() + GOAL[gen.goal].d.slice(1)}.</p>
+    ${progClash()}
     <label>Tu nivel</label><div class="chips">${Object.entries(LVN).map(([k, n]) => `<button class="chip ${gen.lvl == k ? 'on' : ''}" onclick="gen.lvl=${k};genBody()">${n}</button>`).join('')}</div>
     <label>Equipo disponible ahora (toca para quitar) · <a class="link" style="cursor:pointer" onclick="openGym()">🏠 Mi gimnasio</a></label><div class="chips">${Object.entries(EQ).map(([k, v]) => `<button class="chip ${gen.eq.includes(k) ? 'on' : 'off'}" onclick="togArr(gen.eq,'${k}');genBody()">${v}</button>`).join('')}</div>
     <label>¿Cuánto tiempo tienes?</label><div class="chips">${[0, 30, 45, 60, 75, 90].map(m => `<button class="chip ${gen.min === m ? 'on' : ''}" onclick="gen.min=${m};genBody()">${m ? m + ' min' : 'Sin límite'}</button>`).join('')}</div>
@@ -827,6 +869,10 @@ function genBody(){
     <button class="btn full" onclick="doGen()" ${gen.fs.length ? '' : 'disabled style="opacity:.4"'}>Generar</button>`;
 }
 const sortedFs = () => [...gen.fs].sort((a, b) => GEN[a][3] - GEN[b][3]);
+function progClash(){
+  const P = progNow(); if (!P || !P.on || !gen.fs.some(f => STRF.includes(f)) || ({fza:'str', hip:'hyp', pf:'pow', pot:'pow'})[gen.goal] === P.kind) return '';
+  return `<p class="warnt">📆 Tu bloque activo es <b>${PROG[P.kind].n}</b> y este objetivo es distinto. Al empezar la rutina podrás elegir entre las series del bloque o las generadas.</p>`;
+}
 // series, repeticiones, descanso y RPE de un ejercicio según el objetivo, su papel en la rutina y tu nivel
 function prescribe(x, tier, f){
   const d = defs(x);
@@ -1346,8 +1392,10 @@ function tmrFinish(){
 
 /* ---------- PROGRESIÓN: 1RM estimado y descarga ---------- */
 // Epley: 1RM ≈ peso × (1 + reps/30); se limita a 12 reps para no inflar la estimación
-const e1 = (w, r) => { w = parseFloat(w); r = parseInt(r); return w > 0 && r > 0 ? w * (1 + Math.min(r, 12) / 30) : 0; };
-const bestE1 = exId => Math.max(0, ...S.sessions.flatMap(s => (s.ex || []).filter(e => e.exId === exId).flatMap(e => e.sets.map(z => e1(z.w, z.r)))));
+const e1 = (w, r) => { if (isTimed(r)) return 0; w = parseFloat(w); r = parseInt(r); return w > 0 && r > 0 ? w * (1 + Math.min(r, 12) / 30) : 0; };
+const isIso = id => subOf(exById(id)) === 'iso';
+const e1x = (id, z) => isIso(id) ? 0 : e1(z.w, z.r);   // en isométricos el número son segundos
+const bestE1 = exId => Math.max(0, ...S.sessions.flatMap(s => (s.ex || []).filter(e => e.exId === exId).flatMap(e => e.sets.map(z => e1x(exId, z)))));
 const wkStart = d => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return ymd(x); };
 /* ---------- PROGRAMACIÓN POR BLOQUES (mesociclo) ---------- */
 // cada semana: [series, reps, RPE objetivo] para los ejercicios principales; la última es de descarga
@@ -1373,11 +1421,14 @@ function progNow(){
 }
 // ajusta un ejercicio de la rutina a la semana actual (solo fuerza; calentamiento, circuito, core y movilidad no cambian)
 function progApply(it, P){
-  const p = exById(it.exId).p, b = bOf(it), [s, reps, rpe] = P.row;
+  const x = exById(it.exId), p = x.p, b = bOf(it), [s, reps, rpe] = P.row, orig = String(it.reps);
+  if (subOf(x) === 'iso' || isTimed(orig)) return;   // los ejercicios de aguantar o de distancia no cambian
+  const sided = /lado/.test(orig) || p === 'un' || /una mano|a una pierna/i.test(x.n);
+  const side = r => sided ? r + ' por lado' : r;
   if (p === 'plio' && P.kind === 'pow') { it.sets = P.dl ? 2 : Math.min(5, 2 + P.wk); if (P.dl) it.dl = true; return; }
   if (b !== 'str') return;
-  if (MAINP.includes(p)) { it.sets = s; it.reps = reps; if (P.kind !== 'hyp' && parseInt(reps) <= 5) it.rest = Math.max(+it.rest || 0, 150); }
-  else if (ACCP.includes(p)) { it.sets = P.dl ? 2 : 3; it.reps = PROG[P.kind].acc; }
+  if (MAINP.includes(p)) { it.sets = s; it.reps = side(reps); if (P.kind !== 'hyp' && parseInt(reps) <= 5) it.rest = Math.max(+it.rest || 0, 150); }
+  else if (ACCP.includes(p)) { it.sets = P.dl ? 2 : 3; it.reps = side(PROG[P.kind].acc); }
   else return;
   it.rpe = rpe; if (P.dl) it.dl = true;
 }
@@ -1428,20 +1479,22 @@ function deloadTip(){
 }
 
 /* ---------- PREDICCIÓN: estancamiento, fatiga y huecos de la semana ---------- */
-// mejor 1RM estimado por sesión de un ejercicio (solo con peso)
-const e1Hist = id => S.sessions.map(s => Math.max(0, ...(s.ex || []).filter(e => e.exId === id).flatMap(e => e.sets.map(z => e1(z.w, z.r))))).filter(v => v > 0);
+// mejor marca por sesión de un ejercicio con peso, sin descargas. Sin el tope de 12 reps: así sumar reps cuenta como progreso
+const scoreHist = id => isIso(id) ? [] : S.sessions.filter(s => !isDl(s)).map(s => ({sid:s.id, v:Math.max(0, ...(s.ex || []).filter(e => e.exId === id).flatMap(e => e.sets)
+  .map(z => { const w = parseFloat(z.w), r = parseInt(z.r); return !isTimed(z.r) && w > 0 && r > 0 ? w * (1 + r / 30) : 0; }))})).filter(o => o.v > 0);
 // 4 sesiones seguidas sin superar la mejor marca de la primera: toca cambiar algo
 function stallMsg(id){
-  const v = e1Hist(id); if (v.length < 4) return '';
+  const v = scoreHist(id).map(o => o.v); if (v.length < 4) return '';
   const l = v.slice(-4); if (Math.max(...l.slice(1)) > l[0] * 1.01) return '';
   return '⚠️ Sin progreso en 4 sesiones. Prueba: bajar ~10 % y volver a subir de a poco, cambiar la variante o dormir y comer un poco más.';
 }
 // bajaste en la mayoría de los ejercicios respecto a la sesión anterior: posible fatiga
 function fatigueTip(){
   if (deloadTip()) return '';
-  const last = S.sessions[S.sessions.length - 1]; if (!last || !last.ex || Date.now() - new Date(last.date + 'T12:00') > 6 * 864e5) return '';
+  const P = progNow(); if (P && P.on && P.dl) return '';
+  const last = S.sessions[S.sessions.length - 1]; if (!last || !last.ex || isDl(last) || Date.now() - new Date(last.date + 'T12:00') > 6 * 864e5) return '';
   let n = 0, down = 0;
-  last.ex.forEach(e => { const v = e1Hist(e.exId); if (v.length < 2) return; n++; if (v[v.length - 1] < v[v.length - 2] * .95) down++; });
+  last.ex.forEach(e => { const v = scoreHist(e.exId); if (v.length < 2 || v[v.length - 1].sid !== last.id) return; n++; if (v[v.length - 1].v < v[v.length - 2].v * .95) down++; });
   if (n < 3 || down / n < .6) return '';
   return `<div class="tipbox">📉 En tu última sesión bajaste en ${down} de ${n} ejercicios respecto a la anterior. Puede ser cansancio acumulado: prioriza dormir y comer bien, y considera una semana de descarga si se repite.</div>`;
 }
@@ -1454,11 +1507,17 @@ function gapsCard(){
   if (rec < 2) return '';   // sin hábito todavía: no molestar
   const cnt = {}; Object.keys(GAPG).forEach(g => cnt[g] = 0);
   ses.forEach(s => s.ex.forEach(e => { const p = exById(e.exId).p; Object.entries(GAPG).forEach(([g, ps]) => { if (ps.includes(p)) cnt[g] += e.sets.length; }); }));
-  const miss = Object.entries(cnt).filter(([, v]) => v < 6).sort((a, b) => a[1] - b[1]).slice(0, 2);
+  // con fútbol de ayer a mañana no se propone cargar las piernas
+  const yd = ymd(new Date(Date.now() - 864e5));
+  const ball = S.sessions.some(s => s.type === 'futbol' && s.date >= yd) || [todayIdx(), (todayIdx() + 1) % 7].some(d => dayItems(d).some(x => x.tags.includes('futbol')));
+  const blind = S.sessions.some(s => s.date >= c && !(s.ex || []).length && s.type !== 'mob');
+  const miss = Object.entries(cnt).filter(([g, v]) => v < 6 && !(ball && g === 'Piernas')).sort((a, b) => a[1] - b[1]).slice(0, 2);
   if (!miss.length) return '';
   const f = GAPF[miss[0][0]];
   return `<section class="card"><b>🎯 Te faltan series esta semana</b><p class="muted" style="margin:6px 0">${miss.map(([g, v]) => `${g}: ${v} serie${v === 1 ? '' : 's'} en 7 días`).join(' · ')} (referencia: 6+ por grupo)</p>
-    <button class="btn sm ghost full" onclick="gen.fs=['${f}'];gen.min=30;openGen()">⚡ Generar rutina corta de ${GEN[f][0].split(' (')[0].toLowerCase()} (30 min)</button></section>`;
+    ${ball && cnt.Piernas < 6 ? '<p class="muted" style="margin:6px 0">⚽ No te propongo piernas: tienes fútbol entre ayer y mañana.</p>' : ''}
+    ${blind ? '<p class="muted" style="margin:6px 0">No cuenta el fútbol ni las clases registradas sin ejercicios.</p>' : ''}
+    <button class="btn sm ghost full" onclick="gapGen('${f}')">⚡ Generar rutina corta de ${GEN[f][0].split(' (')[0].toLowerCase()} (30 min)</button></section>`;
 }
 
 /* ---------- CALORÍAS Y CUERPO ---------- */
