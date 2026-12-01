@@ -3,6 +3,10 @@
 App web para registrar gimnasio, fútbol, HIIT, calistenia y movilidad, con alternativas cuando una máquina está ocupada.
 Funciona sin conexión y se puede instalar en el celular como una app.
 
+## Novedades (v13)
+
+- **⚡ Objetivo «Fuerza + potencia»** en el generador: bloque explosivo (saltos, o lanzamientos si es día de torso) primero y después levantamientos pesados de 3–5 repeticiones. Si falta tiempo, se conserva el bloque de potencia. «Fuerza para fútbol» lo elige solo.
+
 ## Novedades (v12)
 
 - **🗑 Borrar rutinas**: botón «Borrar» en cada rutina y «Borrar todas las rutinas» al final de la lista. También se quitan del plan semanal; el historial de entrenamientos no se toca.

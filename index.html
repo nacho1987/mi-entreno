@@ -734,13 +734,14 @@ const STRP = ['eh','ev','th','tv','sq','hi','un','gl','lat','bi','tri','calf']; 
 const GOAL = {
   fza:{n:'Fuerza', d:'cargas altas, pocas repeticiones y descansos largos', t1:[4,'4-6',180,8], t2:[3,'6-8',120,8], t3:[2,'8-12',75,8]},
   hip:{n:'Hipertrofia', d:'volumen moderado, repeticiones medias y control en la bajada', t1:[3,'6-10',120,8], t2:[3,'8-12',90,8], t3:[3,'10-15',60,9]},
+  pf:{n:'Fuerza + potencia', d:'saltos o lanzamientos explosivos primero y después levantamientos pesados, el combo clásico del deportista', t1:[4,'3-5',180,8], t2:[3,'5-8',120,8], t3:[2,'8-12',75,7]},
   pot:{n:'Potencia (deporte)', d:'cargas altas moviéndolas con intención explosiva, más saltos', t1:[4,'3-5',150,8], t2:[3,'5-6',120,7], t3:[2,'8-10',75,7]},
   sal:{n:'Salud y forma', d:'constancia y buena técnica, con un volumen que puedas sostener', t1:[3,'8-10',90,7], t2:[2,'10-12',75,7], t3:[2,'12-15',60,7]}
 };
 const LVN = {1:'Principiante', 2:'Intermedio', 3:'Avanzado'};
 var gen = {fs:['full'], eq:Object.keys(EQ), min:0, ss:false, wu:true, pw:false, fin:false, cool:false, goal:'hip', lvl:2};
 function openGen(){ gen.eq = Object.keys(EQ).filter(hasEq); modal(`<h3>⚡ Generar rutina</h3><div id="gbody"></div>`); genBody(); }
-function togFocus(k){ togArr(gen.fs, k); if (k === 'prefut' && gen.fs.includes(k)) gen.goal = 'pot'; genBody(); }
+function togFocus(k){ togArr(gen.fs, k); if (k === 'prefut' && gen.fs.includes(k)) gen.goal = 'pf'; genBody(); }
 function genBody(){
   $('#gbody').innerHTML = `<label>Enfoque (puedes elegir varios para combinarlos)</label><div class="chips">${Object.entries(GEN).map(([k, [n]]) =>
       `<button class="chip ${gen.fs.includes(k) ? 'on' : ''}" onclick="togFocus('${k}')">${n}</button>`).join('')}</div>
@@ -812,8 +813,8 @@ function doGen(){
   if (gen.wu && !has('mob') && !has('futbol')) (lowF && !upF ? ['mob:low','mob:low','mob:all'] : upF && !lowF ? ['mob:up','mob:up','mob:all'] : ['mob:low','mob:up','mob:all'])
     .forEach(t => add(t, wuEq, 'wu', {sets:1, rest:0, b:'warm', fin:'w'}));
   // 2) potencia / saltos: antes de la fuerza y con el cuerpo fresco (el objetivo «Potencia» lo añade solo)
-  if (!has('plio') && !has('hiit') && (gen.pw || (goal === 'pot' && strF)))
-    (lowF ? ['plio:v','plio:h'] : ['plio:t','plio:v']).forEach(t => add(t, baseEq, 'pw', {sets:lvl === 1 ? 2 : 3, b:'pow', fin:'p'}));
+  if (!has('plio') && !has('hiit') && (gen.pw || (['pot','pf'].includes(goal) && strF)))
+    (lowF ? ['plio:v','plio:h'] : ['plio:t','plio:t']).forEach(t => add(t, baseEq, 'pw', {sets:lvl === 1 ? 2 : 3, b:'pow', fin:'p'}));
   // 3) parte principal
   fs.forEach(f => {
     const toks = ((combo && GEN[f][2]) || GEN[f][1]).slice();
@@ -832,7 +833,7 @@ function doGen(){
   if (gen.ss) {   // superseries solo entre grupos que no compiten (empuje/tirón/pierna); los principales pesados van solos en fuerza y potencia
     const str = it => bOf(it) === 'str' && STRP.includes(exById(it.exId).p);
     const side = it => { const x = exById(it.exId); return ['eh','ev','tri'].includes(x.p) || (x.p === 'lat' && subOf(x) === 'side') ? 'push' : ['th','tv','bi','lat'].includes(x.p) ? 'pull' : 'legs'; };
-    const heavy = it => (goal === 'fza' || goal === 'pot') && it.q === 1;
+    const heavy = it => ['fza','pot','pf'].includes(goal) && it.q === 1;
     for (let k = 0; k < items.length - 1; k++) { const a = items[k]; if (!str(a) || heavy(a) || a.ss) continue;
       // busca el siguiente ejercicio de fuerza del grupo opuesto y lo pone justo después (antagonistas: uno descansa mientras el otro trabaja)
       let j = k + 1; while (j < items.length && str(items[j]) && (heavy(items[j]) || side(items[j]) === side(a) || items[j].ss)) j++;
@@ -865,6 +866,7 @@ function genWhy(items, fs, strF, combo){
     L.push('🔢 RPE = esfuerzo de 1 a 10. Con RPE 8 te quedan 2 repeticiones en reserva: no hace falta llegar al fallo.');
     L.push({fza:'🏋️ Fuerza: cargas de ~80 % de tu máximo o más, 2–3 series en lo principal, descansos de 2–3 min y al menos 2 sesiones por semana por grupo (guía ACSM 2026).',
       hip:'📈 Músculo: apunta a ~10 series por grupo a la semana, repartidas en 2 días, y baja la carga controlando 2–3 s (guía ACSM 2026). Sin llegar al fallo.',
+      pf:'🔥 Fuerza + potencia: primero lo explosivo, con el sistema nervioso fresco; después lo pesado (3–5 repeticiones, 2–3 min de descanso). La potencia sale de tener fuerza y saber usarla rápido.',
       pot:'⚡ Potencia: mueve la carga lo más rápido que puedas con control y haz los saltos primero, con las piernas frescas. Si pierdes calidad, para.',
       sal:'✅ Lo que más cuenta es la constancia: entrena cada grupo muscular al menos 2 veces por semana (guía ACSM 2026).'}[gen.goal]);
   }
@@ -913,7 +915,7 @@ function fitTime(items, minutes, circ){
     if (items.length > 3) {
       let idx = 0, worst = -1;
       const mobs = items.filter(it => exById(it.exId).p === 'mob').length, warms = items.filter(it => it.fin === 'w').length;
-      items.forEach((it, k) => { const p = exById(it.exId).p, q = it.fin ? {f:6, c:5, p:3.5, w:warms > 2 ? 4.5 : 1.5}[it.fin] : p === 'mob' && mobs > 2 ? 4 : (it.q || pr(p)); if (q >= worst) { worst = q; idx = k; } });
+      items.forEach((it, k) => { const p = exById(it.exId).p, q = it.fin ? {f:6, c:5, p:(['pot','pf'].includes(gen.goal) ? .5 : 3.5), w:warms > 2 ? 4.5 : 1.5}[it.fin] : p === 'mob' && mobs > 2 ? 4 : (it.q || pr(p)); if (q >= worst) { worst = q; idx = k; } });
       items.splice(idx, 1); continue;
     }
     if (circ && circ.rounds > 2 && items.some(i => bOf(i) === 'circ')) { circ.rounds--; continue; }
