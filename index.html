@@ -624,8 +624,9 @@ function vRut(){
       <div class="muted">${r.items.length} ejercicios · ~${Math.round(estMin(r.items, r.circ))} min${multiBlock(r.items) ? ' · ' + blkSum(r) : ''}</div>
       <div class="muted">${r.items.slice(0, 4).map(i => esc(exById(i.exId).n)).join(', ')}${r.items.length > 4 ? '…' : ''}</div>
       <div class="row3"><button class="btn sm" onclick="startRoutine('${r.id}')">▶ Empezar</button><button class="btn sm ghost" onclick="editRoutine('${r.id}')">Editar</button><button class="btn sm ghost" onclick="dupRoutine('${r.id}')">Duplicar</button></div>
-      <button class="btn sm ghost full" onclick="shareRoutine('${r.id}')">📤 Compartir por WhatsApp</button>
-    </section>`).join('') || '<p class="muted" style="margin:16px 0">No tienes rutinas aún.</p>');
+      <div class="row2" style="margin-top:6px"><button class="btn sm ghost" onclick="shareRoutine('${r.id}')">📤 Compartir</button><button class="btn sm danger" onclick="delRoutineId('${r.id}')">🗑 Borrar</button></div>
+    </section>`).join('') || '<p class="muted" style="margin:16px 0">No tienes rutinas aún.</p>') +
+    (S.routines.length > 1 ? `<button class="btn danger full" style="margin-top:8px" onclick="delAllRoutines()">🗑 Borrar todas las rutinas</button>` : '');
 }
 const clone = o => JSON.parse(JSON.stringify(o));
 const blkSum = r => (r.bo || BORD).map(b => { const n = r.items.filter(i => bOf(i) === b).length; return n ? BLK[b].i + n : ''; }).filter(Boolean).join(' → ');
@@ -703,7 +704,11 @@ function saveDraft(start){
   i < 0 ? S.routines.push(r) : (S.routines[i] = r);
   save(); start ? startRoutine(r.id) : go('rut');
 }
-function delRoutine(){ if (confirm('¿Eliminar la rutina «' + draft.name + '»?')) { S.routines = S.routines.filter(r => r.id !== draft.id); save(); go('rut'); } }
+// quita la rutina y sus referencias en el plan semanal
+function dropRoutines(ids){ S.routines = S.routines.filter(r => !ids.includes(r.id)); S.plan = S.plan.map(d => (d || []).filter(x => !ids.some(id => x === 'r:' + id))); save(); }
+function delRoutineId(id){ const r = S.routines.find(x => x.id === id); if (r && confirm('¿Borrar la rutina «' + r.name + '»? No se puede deshacer.')) { dropRoutines([id]); render(); toast('🗑 Rutina borrada'); } }
+function delAllRoutines(){ if (confirm('¿Borrar TODAS tus rutinas (' + S.routines.length + ') y quitarlas del plan semanal? Tu historial de entrenamientos no se toca.')) { dropRoutines(S.routines.map(r => r.id)); render(); toast('🗑 Rutinas borradas'); } }
+function delRoutine(){ if (confirm('¿Eliminar la rutina «' + draft.name + '»?')) { dropRoutines([draft.id]); go('rut'); } }
 
 /* ---------- GENERADOR ---------- */
 // Cada enfoque es una plantilla de «ranuras»: patrón[:función][nivel de exigencia]. Ej.: 'sq1' = sentadilla principal, 'lat:rear3' = hombro posterior accesorio.

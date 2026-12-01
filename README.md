@@ -3,6 +3,10 @@
 App web para registrar gimnasio, fútbol, HIIT, calistenia y movilidad, con alternativas cuando una máquina está ocupada.
 Funciona sin conexión y se puede instalar en el celular como una app.
 
+## Novedades (v12)
+
+- **🗑 Borrar rutinas**: botón «Borrar» en cada rutina y «Borrar todas las rutinas» al final de la lista. También se quitan del plan semanal; el historial de entrenamientos no se toca.
+
 ## Novedades (v11)
 
 - **🧱 Isométricos**: 10 ejercicios nuevos (sentadilla en pared, sentadilla española con banda, sostén de zancada búlgara, puente de glúteo sostenido, gemelos sostenidos, flexión con pausa, remo invertido con sostén, sostén de dominada y press/tirón contra tope en el rack). El generador incluye uno como accesorio en las rutinas de pierna, torso, empuje, tirón, full body y fuerza para fútbol, y la tarjeta «Por qué esta rutina» lo explica.
