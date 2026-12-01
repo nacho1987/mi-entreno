@@ -1,10 +1,12 @@
 // Service worker: guarda la app en caché para que funcione sin conexión.
 // Cambia VERSION cada vez que publiques cambios para que los celulares se actualicen.
-const VERSION = 'mi-entreno-v15';
-const FILES = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
+const VERSION = 'mi-entreno-v16';
+const FILES = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
+const WAIT = 3000; // con mala señal, a los 3 s se abre la copia guardada
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // 'reload' evita que se guarde una versión vieja que el navegador tuviera en su caché
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -13,12 +15,22 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 
-// Red primero (para recibir actualizaciones); si no hay conexión, usa la caché.
+// Red primero (para recibir actualizaciones); si falla, tarda demasiado o responde con error, usa la copia guardada.
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(
-    fetch(e.request)
-      .then(r => { const copy = r.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); return r; })
-      .catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
-  );
+  const req = e.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const cached = () => caches.open(VERSION).then(c =>
+    c.match(req, {ignoreSearch: req.mode === 'navigate'})
+      .then(r => r || (req.mode === 'navigate' ? c.match('./index.html') : undefined)));
+  const network = fetch(req).then(async r => {
+    if (r.ok) { const copy = r.clone(); await caches.open(VERSION).then(c => c.put(req, copy)).catch(() => {}); }
+    return r;
+  });
+  e.waitUntil(network.catch(() => {})); // aunque se responda con la copia, la descarga termina y la actualiza
+  e.respondWith(new Promise((resolve, reject) => {
+    const timer = setTimeout(() => cached().then(r => { if (r) resolve(r); }), WAIT);
+    network.then(
+      r => { clearTimeout(timer); if (r.ok) resolve(r); else cached().then(c => resolve(c || r)); },
+      err => { clearTimeout(timer); cached().then(c => c ? resolve(c) : reject(err)); });
+  }));
 });

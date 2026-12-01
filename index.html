@@ -279,8 +279,31 @@ function seed(){
   };
 }
 const KEY = 'mientreno.v1';
-var S;
-try { S = JSON.parse(localStorage.getItem(KEY)); } catch(e) { S = null; }
+const BAK = KEY + '.bak', BAD = KEY + '.danado';   // copia automática y copia de datos ilegibles
+// ¿tienen estos datos la forma mínima para que la app funcione sin romperse?
+function validData(d){
+  const obj = o => !!o && typeof o === 'object' && !Array.isArray(o);
+  const arr = (a, f) => Array.isArray(a) && a.every(f);
+  const opt = (a, f) => a === undefined || a === null || arr(a, f);
+  const item = i => obj(i) && typeof i.exId === 'string';
+  const done = e => item(e) && arr(e.sets, obj);
+  return obj(d)
+    && arr(d.routines, r => obj(r) && typeof r.id === 'string' && typeof r.name === 'string' && arr(r.items, item))
+    && arr(d.sessions, x => obj(x) && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && opt(x.ex, done))
+    && opt(d.custom, c => obj(c) && typeof c.id === 'string' && typeof c.n === 'string')
+    && opt(d.food, obj)
+    && opt(d.plan, day => day === null || arr(day, v => typeof v === 'string'))
+    && (!d.body || (obj(d.body) && opt(d.body.log, obj)))
+    && (!d.gym || (obj(d.gym) && opt(d.gym.noEq, v => typeof v === 'string') && opt(d.gym.ban, v => typeof v === 'string')))
+    && (!d.active || (obj(d.active) && arr(d.active.ex, done) && opt(d.active.blocked, v => typeof v === 'string')));
+}
+const parseData = raw => { try { const d = JSON.parse(raw); return validData(d) ? d : null; } catch(e) { return null; } };
+const lsGet = k => { try { return localStorage.getItem(k); } catch(e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch(e) { return false; } };
+var S, broken = null, lastRaw = lsGet(KEY);
+S = lastRaw === null ? null : parseData(lastRaw);
+if (lastRaw !== null && !S) { broken = lastRaw; lsSet(BAD, lastRaw); }   // no se puede leer: NO se sobrescribe
+else if (S) lsSet(BAK, lastRaw);                                          // copia de la última carga correcta
 if (!S) S = seed();
 function fixS(){
   S.custom = S.custom || []; S.sessions = S.sessions || []; S.routines = S.routines || []; S.food = S.food || [];
@@ -318,7 +341,13 @@ if (!S.v3) {
   });
   S.v3 = true;
 }
-const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+// mientras haya datos ilegibles sin resolver no se guarda nada encima
+function save(){
+  if (broken !== null) return false;
+  const raw = JSON.stringify(S);
+  if (!lsSet(KEY, raw)) { setTimeout(() => alert('⚠️ No se pudo guardar: el almacenamiento del navegador está lleno o bloqueado. Ve a Historial → Exportar para no perder datos.')); return false; }
+  lastRaw = raw; return true;
+}
 save();
 
 var tab = 'hoy', draft = null, pick = null, tmpBlocked = [];
@@ -342,6 +371,8 @@ const inChainNext = (list, i) => !!(list[i].ss && i + 1 < list.length);
 /* ---------- navegación ---------- */
 function go(t){ tab = t; render(); window.scrollTo(0, 0); }
 function render(){
+  document.querySelector('nav').classList.toggle('hidden', broken !== null);
+  if (broken !== null) { $('#view').innerHTML = vRescue(); return; }
   const navT = (tab === 'work' || tab === 'tmr') ? 'hoy' : (tab === 'edit' || tab === 'plan') ? 'rut' : tab;
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.t === navT));
   $('#view').innerHTML = ({hoy:vHoy, work:vWork, rut:vRut, edit:vEdit, ex:vEx, hist:vHist, plan:vPlan, tmr:vTmr, cuerpo:vCuerpo})[tab]();
@@ -511,14 +542,21 @@ function exCard(e, i, lb){
     <div class="row2"><button class="btn sm ghost" onclick="addSet(${i})">+ Serie</button><button class="btn sm warn" onclick="swapEx(${i})">🔄 Cambiar (ocupado)</button></div>
   </section>`;
 }
-function setVal(i, j, k, v){ S.active.ex[i].sets[j][k] = k === 'w' ? v.replace(',', '.') : v; save(); }
+function setVal(i, j, k, v){ const s = S.active.ex[i].sets[j]; s[k] = k === 'w' ? v.replace(',', '.') : v; s.t = true; save(); }
+// series con algo escrito a mano pero sin ✓ (los pesos copiados automáticamente no cuentan)
+const pendingSets = () => S.active.ex.flatMap(e => e.sets.map((s, j) => ({e, s, j}))).filter(o => !o.s.d && o.s.t && (String(o.s.r).trim() || String(o.s.w).trim()));
+// completa una serie igual que al tocar ✓: lo escrito manda; lo vacío sale de la serie anterior o de la última vez
+function fillSet(e, j){
+  const s = e.sets[j], p = (lastPerf(e.exId) || [])[j], sug = suggest(e);
+  const pv = e.sets.slice(0, j).reverse().find(z => z.d && (z.r || z.w));
+  if (!s.r) s.r = pv && pv.r ? pv.r : p ? p.r : (parseInt(e.reps) || '');
+  if (!s.w) s.w = pv && pv.w ? pv.w : sug && sug.w ? String(sug.w) : p ? p.w : '';
+}
 function toggleSet(i, j){
-  const e = S.active.ex[i], s = e.sets[j], p = (lastPerf(e.exId) || [])[j], sug = suggest(e);
+  const e = S.active.ex[i], s = e.sets[j];
   s.d = !s.d;
   if (s.d) {
-    const pv = e.sets.slice(0, j).reverse().find(z => z.d && (z.r || z.w));   // la serie anterior de hoy manda sobre la de la última vez
-    if (!s.r) s.r = pv && pv.r ? pv.r : p ? p.r : (parseInt(e.reps) || '');
-    if (!s.w) s.w = pv && pv.w ? pv.w : sug && sug.w ? String(sug.w) : p ? p.w : '';
+    fillSet(e, j);   // la serie anterior de hoy manda sobre la de la última vez
     if (inChainNext(S.active.ex, i)) { skipRest(); toast('🔗 Sin descanso → ' + exById(S.active.ex[i + 1].exId).n); }
     else startRest(e.rest);
   }
@@ -571,13 +609,21 @@ function togArr(a, k){ const i = a.indexOf(k); i < 0 ? a.push(k) : a.splice(i, 1
 function cancelWork(){ if (confirm('¿Descartar este entrenamiento? No se guardará.')) { S.active = null; awake(false); skipRest(); save(); go('hoy'); } }
 const rpeField = (v = 7) => `<label>Esfuerzo percibido (RPE): <b id="rpev">${v}</b>/10<input type="range" min="1" max="10" value="${v}" class="inp" id="rpe" oninput="$('#rpev').textContent=this.value"></label>`;
 function finishWork(){
-  modal(`<h3>Terminar entrenamiento</h3>${rpeField()}
+  const pend = pendingSets(), nDone = S.active.ex.reduce((a, e) => a + e.sets.filter(s => s.d).length, 0);
+  const names = [...new Set(pend.map(o => exById(o.e.exId).n))];
+  modal(`<h3>Terminar entrenamiento</h3>
+    ${pend.length ? `<section class="card blocked"><b>⚠️ ${pend.length} serie${pend.length === 1 ? '' : 's'} con datos sin marcar ✓</b><p class="muted">${names.map(esc).join(', ')}</p>
+      <label style="font-size:14px;color:var(--tx)"><input type="checkbox" id="incp" checked> Guardarlas también (lo vacío se completa igual que al tocar ✓)</label></section>`
+      : !nDone && S.active.ex.length ? `<section class="card blocked"><b>⚠️ No marcaste ninguna serie con ✓</b><p class="muted">La sesión se guardará con la duración, pero sin ejercicios.</p></section>` : ''}
+    ${rpeField()}
     <label>Calorías del reloj (opcional)<input class="inp" id="kc" inputmode="numeric" placeholder="Si lo dejas vacío, se estima"></label>
     <label>Notas<textarea class="inp" id="notes" rows="3" placeholder="¿Cómo te sentiste? ¿Algo a recordar?"></textarea></label>
     <button class="btn full" onclick="saveWork()">Guardar ✓</button>`);
 }
 function saveWork(){
   const a = S.active;
+  if (!a) return;
+  if ($('#incp') && $('#incp').checked) pendingSets().forEach(o => { fillSet(o.e, o.j); o.s.d = true; });
   const ex = a.ex.map(e => ({exId:e.exId, from:e.from, sets:e.sets.filter(s => s.d).map(s => ({w:s.w, r:s.r}))})).filter(e => e.sets.length);
   // récords: mejor 1RM estimado superado respecto al historial anterior
   const prs = ex.map(e => { const prev = bestE1(e.exId), cur = Math.max(0, ...e.sets.map(z => e1(z.w, z.r)));
@@ -639,7 +685,8 @@ function doPick(id){ const f = pick.onPick; closeModal(); f(id); }
 /* ---------- RUTINAS ---------- */
 function vRut(){
   return `<div class="row2"><button class="btn" onclick="newRoutine()">+ Nueva rutina</button><button class="btn ghost" onclick="openGen()">⚡ Generar</button></div>
-    <div class="row2" style="margin:8px 0"><button class="btn ghost" onclick="go('plan')">📅 Plan semanal</button><button class="btn ghost" onclick="openProg()">📆 Programación</button></div>` +
+    <div class="row2" style="margin:8px 0"><button class="btn ghost" onclick="go('plan')">📅 Plan semanal</button><button class="btn ghost" onclick="openProg()">📆 Programación</button></div>
+    <button class="btn ghost full" onclick="pasteLink()">📥 Pegar enlace de una rutina</button>` +
     (S.routines.map(r => `<section class="card"><b>${(TYPES[r.type]||TYPES.otro).i} ${esc(r.name)}</b>
       <div class="muted">${r.items.length} ejercicios · ~${Math.round(estMin(r.items, r.circ))} min${multiBlock(r.items) ? ' · ' + blkSum(r) : ''}</div>
       <div class="muted">${r.items.slice(0, 4).map(i => esc(exById(i.exId).n)).join(', ')}${r.items.length > 4 ? '…' : ''}</div>
@@ -1053,6 +1100,7 @@ function vEx(){
     <div class="row2"><button class="btn ghost" onclick="openGym()">🏠 Mi gimnasio</button><button class="btn ghost" onclick="newExercise()">+ Ejercicio propio</button></div><div id="exlist"></div>`;
 }
 function exList(){
+  if (!$('#exlist')) return;
   const q = norm(exq.q), g = {};
   allEx().filter(x => (!exq.p || x.p === exq.p) && (!q || norm(x.n).includes(q))).forEach(x => (g[x.p] = g[x.p] || []).push(x));
   $('#exlist').innerHTML = Object.entries(g).map(([p, xs]) => `<h2>${PAT[p]}</h2><div class="card" style="padding:0 12px">${xs.map(x =>
@@ -1122,17 +1170,36 @@ function vHist(){
     <label class="btn ghost" style="text-align:center;margin:0;color:var(--tx);font-size:15px">⬆ Importar<input type="file" accept=".json,application/json" hidden onchange="importData(this.files[0])"></label></div>`;
   return h;
 }
-function delSession(id){ if (confirm('¿Borrar esta sesión?')) { S.sessions = S.sessions.filter(s => s.id !== id); save(); render(); } }
-function exportData(){
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], {type:'application/json'}));
-  a.download = 'mi-entreno-' + ymd() + '.json'; a.click();
+function download(name, text){
+  const a = document.createElement('a'), u = URL.createObjectURL(new Blob([text], {type:'application/json'}));
+  a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
 }
+// reemplaza todos los datos, guardando antes los actuales para poder volver atrás
+function replaceData(d){
+  if (broken === null) lsSet(KEY + '.antes', JSON.stringify(S));
+  broken = null; S = d; fixS(); save(); skipRest(); go('hoy');
+}
+/* ---------- recuperación: los datos guardados no se pueden leer ---------- */
+function vRescue(){
+  const bak = parseData(lsGet(BAK));
+  return `<section class="card blocked" style="margin-top:16px"><h3>⚠️ No pude leer tus datos</h3>
+    <p>No he borrado ni sobrescrito nada. Primero <b>descarga el archivo dañado</b> para conservarlo y luego elige cómo seguir.</p></section>
+    <button class="btn full" onclick="download('mi-entreno-danado-' + ymd() + '.json', broken)">⬇ Descargar los datos dañados</button>
+    ${bak ? `<button class="btn full" onclick="restoreBak()">↩ Recuperar la última copia automática (${bak.sessions.length} sesiones · ${bak.routines.length} rutinas)</button>` : ''}
+    <label class="btn ghost full" style="text-align:center;color:var(--tx);font-size:15px">⬆ Importar un respaldo<input type="file" accept=".json,application/json" hidden onchange="importData(this.files[0])"></label>
+    <button class="btn danger full" onclick="startOver()">Empezar de cero</button>`;
+}
+function restoreBak(){ const d = parseData(lsGet(BAK)); if (d && confirm('¿Recuperar la copia automática? Puede faltar lo último que registraste.')) replaceData(d); }
+function startOver(){ if (confirm('¿Empezar de cero? La app arrancará sin tus datos. Descarga antes el archivo dañado.')) replaceData(seed()); }
+function delSession(id){ if (confirm('¿Borrar esta sesión?')) { S.sessions = S.sessions.filter(s => s.id !== id); save(); render(); } }
+function exportData(){ download('mi-entreno-' + ymd() + '.json', JSON.stringify(S, null, 1)); }
 function importData(f){
   if (!f) return;
-  f.text().then(t => { try { const d = JSON.parse(t); if (!d.routines || !d.sessions) throw 0;
-    if (confirm('Esto reemplaza todos tus datos actuales. ¿Continuar?')) { S = d; fixS(); save(); render(); } }
-    catch(e) { alert('Archivo no válido.'); } });
+  f.text().then(t => {
+    const d = parseData(t);
+    if (!d) return alert('Archivo no válido o incompleto. No se cambió nada.');
+    if (confirm(`El respaldo tiene ${d.sessions.length} sesiones y ${d.routines.length} rutinas. Reemplaza todos tus datos actuales. ¿Continuar?`)) replaceData(d);
+  }).catch(() => alert('No se pudo leer el archivo. No se cambió nada.'));
 }
 
 /* ---------- GRÁFICAS ---------- */
@@ -1536,8 +1603,19 @@ function copyShare(b){
   (navigator.clipboard ? navigator.clipboard.writeText(shareTxt) : Promise.reject()).then(() => b.textContent = '✓ Copiado').catch(() => alert('No se pudo copiar. Selecciona el texto manualmente.'));
 }
 var inc = null;
-function checkImport(){
-  const m = location.hash.match(/^#r=([\w-]+)$/); if (!m) return;
+function pasteLink(){
+  modal(`<h3>📥 Pegar enlace de una rutina</h3><p class="muted">Pega el enlace o el mensaje completo que te enviaron.</p>
+    <textarea class="inp" id="plk" rows="4"></textarea><button class="btn full" onclick="openPasted()">Abrir rutina</button>`);
+}
+function openPasted(){
+  const m = $('#plk').value.match(/#r=([\w-]+)/);
+  if (!m) return alert('No encontré un enlace de rutina en ese texto.');
+  closeModal(); checkImport(m[1]);
+  if (!inc) alert('El enlace está incompleto o dañado.');
+}
+function checkImport(code){
+  const m = typeof code === 'string' ? [0, code] : location.hash.match(/^#r=([\w-]+)$/); if (!m || broken !== null) return;
+  inc = null;
   try {
     const d = b64d(m[1]);
     const cs = (d.c || []).filter(c => c && /^c-[a-z0-9]{1,16}$/.test(c.id) && c.n && PAT[c.p] && EQ[c.e]).map(c => ({id:c.id, n:String(c.n).slice(0, 60), p:c.p, e:c.e}));
@@ -1552,6 +1630,7 @@ function checkImport(){
   const nm = id => (inc.cs.find(c => c.id === id) || exById(id)).n;
   modal(`<h3>📥 Rutina compartida</h3><p><b>${esc(inc.name)}</b> · ${inc.items.length} ejercicios</p>
     <div class="card" style="padding:4px 12px">${inc.items.map((it, k) => `<div class="stat"><span>${k + 1}. ${esc(nm(it.exId))}</span><span class="muted">${it.sets}×${esc(it.reps)}</span></div>`).join('')}</div>
+    ${/iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone ? `<p class="warnt">📱 En iPhone, Safari y la app instalada guardan datos por separado. Si usas la app instalada, copia este enlace y pégalo allí en Rutinas → «Pegar enlace de una rutina».</p>` : ''}
     <button class="btn full" onclick="saveIncoming()">Guardar en mis rutinas</button>
     <button class="btn ghost full" onclick="dropIncoming()">Ahora no</button>`);
 }
@@ -1563,6 +1642,22 @@ function saveIncoming(){
   S.routines.push(r);
   save(); dropIncoming(); go('rut');
 }
+
+/* ---------- varias ventanas abiertas ---------- */
+// si otra ventana guardó cambios, se cargan antes de que esta pueda pisarlos
+function syncFromStorage(){
+  if (broken !== null) return;
+  const raw = lsGet(KEY);
+  if (raw === null || raw === lastRaw) return;
+  const d = parseData(raw); if (!d) return;
+  S = d; fixS(); lastRaw = raw;
+  if (!inc) closeModal();   // los diálogos abiertos podían referirse a datos antiguos
+  render();
+}
+addEventListener('storage', e => { if (e.key === KEY) syncFromStorage(); });
+addEventListener('focus', syncFromStorage);
+addEventListener('pageshow', syncFromStorage);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncFromStorage(); });
 
 /* ---------- temporizador de descanso ---------- */
 let rt = null;
@@ -1587,7 +1682,7 @@ setInterval(tick, 250);
 
 $('#hdate').textContent = new Date().toLocaleDateString('es', {weekday:'long', day:'numeric', month:'long'});
 render();
-checkImport(); addEventListener('hashchange', checkImport);
+checkImport(); addEventListener('hashchange', () => checkImport());
 
 /* ---------- app instalable / sin conexión ---------- */
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});

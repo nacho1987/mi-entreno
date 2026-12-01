@@ -3,6 +3,16 @@
 App web para registrar gimnasio, fútbol, HIIT, calistenia y movilidad, con alternativas cuando una máquina está ocupada.
 Funciona sin conexión y se puede instalar en el celular como una app.
 
+## Novedades (v16)
+
+**Protección de datos**
+- Al terminar una sesión, avisa si hay series escritas sin marcar ✓ y permite guardarlas.
+- Si los datos guardados no se pueden leer, no se sobrescriben: se pueden descargar, recuperar la última copia automática o importar un respaldo.
+- Importar comprueba el archivo completo antes de reemplazar nada.
+- Con dos ventanas abiertas, cada una carga los cambios de la otra para no pisarlos.
+- **📥 Pegar enlace de una rutina** (en *Rutinas*), útil en iPhone.
+- Sin conexión: con mala señal abre la copia guardada a los 3 s y ya no guarda respuestas con error.
+
 ## Novedades (v14)
 
 **Predictiva**
