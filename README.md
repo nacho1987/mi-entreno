@@ -3,6 +3,21 @@
 App web para registrar gimnasio, fútbol, HIIT, calistenia y movilidad, con alternativas cuando una máquina está ocupada.
 Funciona sin conexión y se puede instalar en el celular como una app.
 
+## Novedades (v14)
+
+**Predictiva**
+- **Estancamiento**: si un ejercicio no progresa en 4 sesiones, la tarjeta del ejercicio avisa y propone qué cambiar.
+- **Fatiga**: si en la última sesión bajaste en la mayoría de los ejercicios, «Hoy» lo señala.
+- **Huecos de la semana**: si en 7 días llevas menos de 6 series de pecho, espalda, hombros o piernas, «Hoy» te lo muestra con un botón para generar una rutina corta (30 min) de lo que falta.
+- Las sugerencias de peso explican el porqué.
+
+**Menos toques**
+- La serie que marcas copia el peso y las reps de la serie anterior de hoy.
+- Botones «− peso» / «+ peso» para ajustar todas las series pendientes.
+- Al terminar un ejercicio, la pantalla baja sola al siguiente.
+- La pantalla no se apaga mientras entrenas.
+- Casillas y campos más grandes para usar con las manos mojadas.
+
 ## Novedades (v13)
 
 - **⚡ Objetivo «Fuerza + potencia»** en el generador: bloque explosivo (saltos, o lanzamientos si es día de torso) primero y después levantamientos pesados de 3–5 repeticiones. Si falta tiempo, se conserva el bloque de potencia. «Fuerza para fútbol» lo elige solo.

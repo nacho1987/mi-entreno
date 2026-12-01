@@ -39,11 +39,11 @@ main{padding:8px 16px;max-width:640px;margin:auto}
 .icon{background:transparent;border:1px solid var(--line);color:var(--tx);border-radius:8px;min-width:34px;height:34px;cursor:pointer}
 .acts{display:flex;gap:4px}
 .sets{margin-top:8px}
-.sh,.set{display:grid;grid-template-columns:24px 1fr 1fr 44px;gap:6px;align-items:center;margin:4px 0}
+.sh,.set{display:grid;grid-template-columns:24px 1fr 1fr 54px;gap:6px;align-items:center;margin:4px 0}
 .sh{color:var(--mu);font-size:12px}
-.set input,.inp{background:#0f1115;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:9px;font-size:16px;width:100%;font-family:inherit}
+.set input,.inp{background:#0f1115;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:12px 9px;font-size:16px;width:100%;font-family:inherit}
 .set.done input{border-color:var(--ac2);background:#12261a}
-.chk{height:38px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--mu);font-size:18px;cursor:pointer}
+.chk{height:46px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--mu);font-size:18px;cursor:pointer}
 .set.done .chk{background:var(--ac);color:#06210f;border-color:var(--ac)}
 label{display:block;font-size:12px;color:var(--mu);margin:8px 0}
 label .inp{margin-top:4px}
@@ -360,7 +360,7 @@ function vHoy(){
       const planned = !ic && d >= ymd() ? dayItems(i).map(x => x.i).join('') : '';
       return `<div class="day ${d === ymd() ? 'today' : ''}"><small>${'LMXJVSD'[i]}</small><span>${ic || (planned ? `<span style="opacity:.35">${planned}</span>` : '·')}</span></div>`;
     }).join('')}</div><p class="muted">Esta semana: ${wk.length} sesiones · ${mins} min${S.plan.flat().length ? ' · <span style="opacity:.6">transparente = planificado</span>' : ''}</p></section>`;
-  h += progCard() + kcalMini() + deloadTip();
+  h += progCard() + kcalMini() + deloadTip() + fatigueTip() + gapsCard();
   if (S.active) h += `<section class="card accent"><b>⏳ Entrenamiento en curso</b><p class="muted">${esc(S.active.name)}</p><button class="btn full" onclick="go('work')">Continuar ▶</button></section>`;
   const todayPlan = dayItems(todayIdx()), todaySes = S.sessions.filter(s => s.date === ymd());
   h += todayPlan.length
@@ -403,9 +403,16 @@ function lastPerf(exId){
   }
   return null;
 }
+var awakeL = null;   // pantalla encendida mientras entrenas
+function awake(on){
+  try { if (!on) { if (awakeL) awakeL.release().catch(() => {}); awakeL = null; return; }
+    if (!awakeL && navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { awakeL = l; l.addEventListener('release', () => { awakeL = null; }); }).catch(() => {}); } catch(e) {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S && S.active) awake(true); });
 function vWork(){
   const a = S.active;
   if (!a) { tab = 'hoy'; return vHoy(); }
+  awake(true);
   const hasCirc = a.ex.some(e => bOf(e) === 'circ');
   return `<div class="whead"><div><h2>${(TYPES[a.type]||TYPES.otro).i} ${esc(a.name)}</h2><span id="elapsed" class="muted"></span></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${!hasCirc && ['hiit','cali'].includes(a.type) ? `<button class="btn sm" onclick="openIntervals(true)">⏱ Intervalos</button>` : ''}<button class="btn sm ghost" onclick="platesCalc()">🧮 Discos</button><button class="btn sm warn" onclick="openBlocked()">🚫 Ocupado</button></div></div>
@@ -462,8 +469,8 @@ function suggest(e){
   if (!lastW) return {msg: allTop ? `💡 Ya llegas a ${hi} reps: prueba una variante más difícil o añade peso` : '💡 Hoy: intenta 1 rep más por serie que la última vez'};
   const inc = x.e === 'kb' ? 4 : x.e === 'manc' ? 2 : (['sq','hi','gl'].includes(x.p) && ['barra','maq','smith'].includes(x.e)) ? 5 : 2.5;
   if (allTop) return {w:r1(lastW + inc), msg:`💡 Hoy: sube a ${r1(lastW + inc)} kg (hiciste ${hi}+ reps en todas las series)`};
-  if (anyLow) return {w:lastW, msg:`💡 Hoy: mantén ${lastW} kg y busca llegar a ${lo}+ reps en todas`};
-  return {w:lastW, msg:`💡 Hoy: ${lastW} kg, intenta 1 rep más por serie (meta: ${hi})`};
+  if (anyLow) return {w:lastW, msg:`💡 Hoy: mantén ${lastW} kg y busca llegar a ${lo}+ reps en todas (la última vez alguna serie quedó en ${Math.min(...reps)})`};
+  return {w:lastW, msg:`💡 Hoy: ${lastW} kg, intenta 1 rep más por serie (meta: ${hi}). Cuando hagas ${hi} en todas, subes de peso`};
 }
 // series de calentamiento para el primer ejercicio pesado de tren superior y de tren inferior
 function warmup(e, i){
@@ -484,12 +491,13 @@ function warmup(e, i){
 function exCard(e, i, lb){
   const x = exById(e.exId), last = lastPerf(e.exId), isBlocked = S.active.blocked.includes(x.e), sug = suggest(e);
   const lastTxt = last ? 'Última vez: ' + last.map(s => (s.w ? s.w + 'kg×' : '') + s.r).join(', ') : '';
-  return `<section class="card ${isBlocked ? 'blocked' : ''} ${lb ? 'ss' : ''}">
+  return `<section class="card ${isBlocked ? 'blocked' : ''} ${lb ? 'ss' : ''}" id="ex${i}">
     ${lb ? `<div class="sstag">🔗 Superserie ${lb.L} · ${lb.k}/${lb.n}${lb.k < lb.n ? ' — sin descanso, pasa al siguiente' : ' — ahora sí descansa'}</div>` : ''}
     <div class="exh"><div><b>${esc(x.n)}</b>
       <div class="muted">${EQ[x.e]} · ${e.sets.length}×${esc(e.reps)}${e.rpe ? ' · RPE ' + e.rpe : ''} · ${inChainNext(S.active.ex, i) ? 'sin descanso' : 'desc. ' + e.rest + 's'}${e.from ? ' · 🔄 en vez de ' + esc(exById(e.from).n) : ''}</div>
       ${lastTxt ? `<div class="muted" style="font-size:12px;margin-top:3px">${esc(lastTxt)}</div>` : ''}
       ${sug ? `<div class="last">${esc(sug.msg)}</div>` : ''}
+      ${stallMsg(e.exId) ? `<div class="warnt" style="font-size:13px">${esc(stallMsg(e.exId))}</div>` : ''}
       ${S.notes[x.id] ? `<div class="note">📝 ${esc(S.notes[x.id])}</div>` : ''}
       ${isBlocked ? `<div class="warnt">⚠️ ${EQ[x.e]} ocupado — toca «Cambiar»</div>` : ''}</div>
       <div class="acts"><button class="icon" title="Técnica" onclick="exInfo('${x.id}')">?</button><button class="icon" onclick="exMenu(${i})">⋯</button></div></div>
@@ -499,6 +507,7 @@ function exCard(e, i, lb){
       <input inputmode="decimal" value="${esc(s.w)}" placeholder="${sug && sug.w ? sug.w : p ? esc(p.w) : ''}" oninput="setVal(${i},${j},'w',this.value)">
       <input inputmode="numeric" value="${esc(s.r)}" placeholder="${p ? esc(p.r) : esc(parseInt(e.reps) || '')}" oninput="setVal(${i},${j},'r',this.value)">
       <button class="chk" onclick="toggleSet(${i},${j})">✓</button></div>`; }).join('')}</div>
+    ${x.e !== 'pc' && e.sets.some(z => !z.d) && !isTimed(e.reps) ? `<div class="row2" style="margin-top:6px"><button class="btn sm ghost" onclick="bumpW(${i},-1)">− peso</button><button class="btn sm ghost" onclick="bumpW(${i},1)">+ peso</button></div>` : ''}
     <div class="row2"><button class="btn sm ghost" onclick="addSet(${i})">+ Serie</button><button class="btn sm warn" onclick="swapEx(${i})">🔄 Cambiar (ocupado)</button></div>
   </section>`;
 }
@@ -507,11 +516,22 @@ function toggleSet(i, j){
   const e = S.active.ex[i], s = e.sets[j], p = (lastPerf(e.exId) || [])[j], sug = suggest(e);
   s.d = !s.d;
   if (s.d) {
-    if (!s.r) s.r = p ? p.r : (parseInt(e.reps) || '');
-    if (!s.w) s.w = sug && sug.w ? String(sug.w) : p ? p.w : '';
+    const pv = e.sets.slice(0, j).reverse().find(z => z.d && (z.r || z.w));   // la serie anterior de hoy manda sobre la de la última vez
+    if (!s.r) s.r = pv && pv.r ? pv.r : p ? p.r : (parseInt(e.reps) || '');
+    if (!s.w) s.w = pv && pv.w ? pv.w : sug && sug.w ? String(sug.w) : p ? p.w : '';
     if (inChainNext(S.active.ex, i)) { skipRest(); toast('🔗 Sin descanso → ' + exById(S.active.ex[i + 1].exId).n); }
     else startRest(e.rest);
   }
+  save(); render();
+  if (s.d && e.sets.every(z => z.d) && !inChainNext(S.active.ex, i)) {   // ejercicio terminado: lleva la vista al siguiente pendiente
+    const nx = S.active.ex.findIndex((o, k) => k > i && o.sets.some(z => !z.d)), el = nx >= 0 && document.getElementById('ex' + nx);
+    if (el && el.scrollIntoView) el.scrollIntoView({behavior:'smooth', block:'start'});
+  }
+}
+// ajuste rápido del peso de las series pendientes (± un escalón de disco o mancuerna)
+function bumpW(i, dir){
+  const e = S.active.ex[i], x = exById(e.exId), sug = suggest(e), last = lastPerf(e.exId) || [], st = x.e === 'kb' ? 4 : x.e === 'manc' ? 2 : 2.5;
+  e.sets.forEach((s, j) => { if (s.d) return; const base = parseFloat(s.w) || (sug && sug.w) || parseFloat((last[j] || {}).w) || 0; s.w = String(Math.max(0, Math.round((base + dir * st) * 100) / 100)); });
   save(); render();
 }
 function addSet(i){ const e = S.active.ex[i], l = e.sets[e.sets.length - 1]; e.sets.push({w:l ? l.w : '', r:'', d:false}); save(); render(); }
@@ -548,7 +568,7 @@ function openBlocked(){
 }
 function bChips(){ const b = S.active.blocked; $('#bchips').innerHTML = Object.entries(EQ).filter(([k]) => GYM_EQ.includes(k)).map(([k, v]) => `<button class="chip ${b.includes(k) ? 'off' : ''}" onclick="togArr(S.active.blocked,'${k}');save();bChips()">${v}</button>`).join(''); }
 function togArr(a, k){ const i = a.indexOf(k); i < 0 ? a.push(k) : a.splice(i, 1); }
-function cancelWork(){ if (confirm('¿Descartar este entrenamiento? No se guardará.')) { S.active = null; skipRest(); save(); go('hoy'); } }
+function cancelWork(){ if (confirm('¿Descartar este entrenamiento? No se guardará.')) { S.active = null; awake(false); skipRest(); save(); go('hoy'); } }
 const rpeField = (v = 7) => `<label>Esfuerzo percibido (RPE): <b id="rpev">${v}</b>/10<input type="range" min="1" max="10" value="${v}" class="inp" id="rpe" oninput="$('#rpev').textContent=this.value"></label>`;
 function finishWork(){
   modal(`<h3>Terminar entrenamiento</h3>${rpeField()}
@@ -563,7 +583,7 @@ function saveWork(){
   const prs = ex.map(e => { const prev = bestE1(e.exId), cur = Math.max(0, ...e.sets.map(z => e1(z.w, z.r)));
     return prev > 0 && cur > prev + .01 ? {n:exById(e.exId).n, e:Math.round(cur * 2) / 2, p:Math.round(prev * 2) / 2} : null; }).filter(Boolean);
   addSession({id:a.id, date:ymd(new Date(a.start)), type:a.type, name:a.name, dur:Math.max(1, Math.round((Date.now() - a.start) / 60000)), rpe:+$('#rpe').value, notes:$('#notes').value, kcal:+$('#kc').value || 0, ex});
-  S.active = null; skipRest(); save(); closeModal(); go('hist');
+  S.active = null; awake(false); skipRest(); save(); closeModal(); go('hist');
   if (prs.length) modal(`<h3>🏆 ¡Nuevos récords!</h3>${prs.map(r => `<div class="stat"><span>${esc(r.n)}</span><span class="last" style="margin:0">1RM est. ${r.e} kg <span class="muted">(antes ${r.p})</span></span></div>`).join('')}<button class="btn full" style="margin-top:12px" onclick="closeModal()">¡Vamos!</button>`);
 }
 function addSession(s){
@@ -1338,6 +1358,40 @@ function deloadTip(){
   const hard = rp.length === 3 && rp.reduce((a, b) => a + b, 0) / 3 >= 9;
   if (streak < 5 && !hard) return '';
   return `<div class="tipbox">🔄 ${hard ? 'Tus últimas 3 sesiones fueron muy duras (RPE ≥ 9).' : 'Llevas ' + streak + ' semanas seguidas con 3+ sesiones.'} Considera una semana de descarga: mismos ejercicios con ~40% menos de series y pesos al 90%.</div>`;
+}
+
+/* ---------- PREDICCIÓN: estancamiento, fatiga y huecos de la semana ---------- */
+// mejor 1RM estimado por sesión de un ejercicio (solo con peso)
+const e1Hist = id => S.sessions.map(s => Math.max(0, ...(s.ex || []).filter(e => e.exId === id).flatMap(e => e.sets.map(z => e1(z.w, z.r))))).filter(v => v > 0);
+// 4 sesiones seguidas sin superar la mejor marca de la primera: toca cambiar algo
+function stallMsg(id){
+  const v = e1Hist(id); if (v.length < 4) return '';
+  const l = v.slice(-4); if (Math.max(...l.slice(1)) > l[0] * 1.01) return '';
+  return '⚠️ Sin progreso en 4 sesiones. Prueba: bajar ~10 % y volver a subir de a poco, cambiar la variante o dormir y comer un poco más.';
+}
+// bajaste en la mayoría de los ejercicios respecto a la sesión anterior: posible fatiga
+function fatigueTip(){
+  if (deloadTip()) return '';
+  const last = S.sessions[S.sessions.length - 1]; if (!last || !last.ex || Date.now() - new Date(last.date + 'T12:00') > 6 * 864e5) return '';
+  let n = 0, down = 0;
+  last.ex.forEach(e => { const v = e1Hist(e.exId); if (v.length < 2) return; n++; if (v[v.length - 1] < v[v.length - 2] * .95) down++; });
+  if (n < 3 || down / n < .6) return '';
+  return `<div class="tipbox">📉 En tu última sesión bajaste en ${down} de ${n} ejercicios respecto a la anterior. Puede ser cansancio acumulado: prioriza dormir y comer bien, y considera una semana de descarga si se repite.</div>`;
+}
+// series de los últimos 7 días por grupo grande; avisa lo que queda corto
+const GAPG = {Pecho:['eh'], Espalda:['th','tv'], Hombros:['ev','lat'], Piernas:['sq','un','hi','gl']}, GAPF = {Pecho:'empuje', Hombros:'empuje', Espalda:'tiron', Piernas:'pierna'};
+function gapsCard(){
+  const cut = new Date(); cut.setDate(cut.getDate() - 6); const c = ymd(cut);
+  const ses = S.sessions.filter(s => s.date >= c && (s.ex || []).length);
+  const rec = S.sessions.filter(s => s.date >= ymd(new Date(Date.now() - 14 * 864e5)) && (s.ex || []).length).length;
+  if (rec < 2) return '';   // sin hábito todavía: no molestar
+  const cnt = {}; Object.keys(GAPG).forEach(g => cnt[g] = 0);
+  ses.forEach(s => s.ex.forEach(e => { const p = exById(e.exId).p; Object.entries(GAPG).forEach(([g, ps]) => { if (ps.includes(p)) cnt[g] += e.sets.length; }); }));
+  const miss = Object.entries(cnt).filter(([, v]) => v < 6).sort((a, b) => a[1] - b[1]).slice(0, 2);
+  if (!miss.length) return '';
+  const f = GAPF[miss[0][0]];
+  return `<section class="card"><b>🎯 Te faltan series esta semana</b><p class="muted" style="margin:6px 0">${miss.map(([g, v]) => `${g}: ${v} serie${v === 1 ? '' : 's'} en 7 días`).join(' · ')} (referencia: 6+ por grupo)</p>
+    <button class="btn sm ghost full" onclick="gen.fs=['${f}'];gen.min=30;openGen()">⚡ Generar rutina corta de ${GEN[f][0].split(' (')[0].toLowerCase()} (30 min)</button></section>`;
 }
 
 /* ---------- CALORÍAS Y CUERPO ---------- */
