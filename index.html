@@ -322,6 +322,7 @@ function fixS(){
   // Mi gimnasio: equipo que NO hay y ejercicios que no quiero que me propongan
   S.gym = Object.assign({noEq:[], ban:[]}, S.gym || {});
   S.gear = Object.assign({bar:20, plates:[25, 20, 15, 10, 5, 2.5, 1.25]}, S.gear || {});   // barra y discos disponibles
+  S.cfg = Object.assign({snd:true, vib:true, voice:false}, S.cfg || {});   // sonido, vibración y voz de los intervalos
   S.notes = S.notes || {};   // notas por ejercicio (ajustes de máquina, agarre...)
 }
 fixS();
@@ -1228,7 +1229,12 @@ function vHist(){
       ${(s.ex || []).map(e => `<div class="stat"><span>${esc(exById(e.exId).n)}${e.from ? ' 🔄' : ''}</span><span class="muted">${esc(e.sets.map(x => (x.w ? x.w + '×' : '') + x.r).join(', '))}</span></div>`).join('')}
       ${s.notes ? `<p class="muted" style="margin:8px 0">📝 ${esc(s.notes)}</p>` : ''}
       <button class="btn sm danger" style="margin-top:8px" onclick="delSession('${s.id}')">Borrar</button></details>`).join('');
-  h += `<h2>Copia de seguridad</h2><p class="muted">Los datos se guardan en este navegador. Exporta de vez en cuando.</p>
+  h += `<h2>Sonido y vibración</h2><div class="card"><div class="chips">
+    <button class="chip ${S.cfg.snd ? 'on' : ''}" onclick="togCfg('snd')">🔔 Pitidos</button>
+    <button class="chip ${S.cfg.vib ? 'on' : ''}" onclick="togCfg('vib')">📳 Vibración</button>
+    <button class="chip ${S.cfg.voice ? 'on' : ''}" onclick="togCfg('voice')">🗣 Voz</button></div>
+    <p class="muted" style="margin:8px 0 0;font-size:12px">Avisan el fin del descanso y los cambios de trabajo/descanso en intervalos, con cuenta regresiva de 3 segundos. La voz dice «tres, dos, uno», «Trabajo» y «Descanso». En iPhone no hay vibración.</p></div>
+  <h2>Copia de seguridad</h2><p class="muted">Los datos se guardan en este navegador. Exporta de vez en cuando.</p>
     <div class="row2"><button class="btn ghost" onclick="exportData()">⬇ Exportar</button>
     <label class="btn ghost" style="text-align:center;margin:0;color:var(--tx);font-size:15px">⬆ Importar<input type="file" accept=".json,application/json" hidden onchange="importData(this.files[0])"></label></div>`;
   return h;
@@ -1383,21 +1389,21 @@ function tmrTick(){
   const ph = it.ph; if (!ph || ph.paused || tab !== 'tmr') return;
   const left = Math.ceil((ph.end - Date.now()) / 1000), el = $('#tbig');
   if (el) el.textContent = fmt(Math.max(0, left));
-  if (left > 0 && left <= 3 && ph.lb !== left) { ph.lb = left; beep(520, .12); }
+  if (left > 0 && left <= 3 && ph.lb !== left) { ph.lb = left; beep(520, .12); say(String(left)); }
   if (left <= 0) tmrNext();
 }
 function tmrNext(){
   const ph = it.ph; ph.idx++; ph.lb = null;
   if (ph.idx >= ph.list.length) return tmrFinish();
   const c = ph.list[ph.idx]; ph.end = Date.now() + c.s * 1000;
-  beep(c.k === 'work' ? 990 : 440, .45); navigator.vibrate && navigator.vibrate(c.k === 'work' ? [300] : [120, 80, 120]);
+  beep(c.k === 'work' ? 990 : 440, .45); vib(c.k === 'work' ? [300] : [120, 80, 120]); say(c.k === 'work' ? 'Trabajo' : 'Descanso');
   render();
 }
 function tmrPause(){ const ph = it.ph; if (ph.paused) { ph.end = Date.now() + ph.paused; ph.paused = 0; } else ph.paused = Math.max(1, ph.end - Date.now()); render(); }
 function tmrSkip(){ it.ph.paused = 0; tmrNext(); }
 function tmrStop(){ if (confirm('¿Parar el temporizador?')) { it.ph = null; if (wakeLock) wakeLock.release().catch(() => {}); render(); } }
 function tmrFinish(){
-  it.ph = null; it.done = true; beep(990, .8); navigator.vibrate && navigator.vibrate([300, 100, 300, 100, 300]);
+  it.ph = null; it.done = true; beep(990, .8); vib([300, 100, 300, 100, 300]); say('Terminaste');
   if (wakeLock) wakeLock.release().catch(() => {});
   if (it.fromActive && S.active) {   // marca como hechas las series cubiertas por las rondas
     S.active.ex.forEach((e, k) => { if (it.idx && !it.idx.includes(k)) return;
@@ -1741,7 +1747,11 @@ function startRest(sec){ if (!sec) return; rt = {end:Date.now() + sec * 1000}; $
 function addRest(){ if (rt) rt.end += 15000; tick(); }
 function skipRest(){ rt = null; $('#timer').classList.add('hidden'); }
 let actx = null;
-function beep(f = 880, d = .4){ try {
+function vib(p){ try { if (S.cfg.vib && navigator.vibrate) navigator.vibrate(p); } catch(e) {} }
+// voz en español: cuenta regresiva y avisos de cambio
+function say(t){ try { if (!S.cfg.voice || !window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(t); u.lang = 'es-AR'; u.rate = 1.05; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch(e) {} }
+function togCfg(k){ S.cfg[k] = !S.cfg[k]; save(); if (k === 'snd' && S.cfg.snd) beep(660, .2); if (k === 'vib') vib(150); if (k === 'voice') say('Voz activada'); render(); }
+function beep(f = 880, d = .4){ if (!S.cfg.snd) return; try {
   actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume();
   const o = actx.createOscillator(), g = actx.createGain(); g.gain.value = .35; o.frequency.value = f;
   o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + d);
@@ -1751,8 +1761,8 @@ function tick(){
   const el = $('#elapsed'); if (el && S.active) el.textContent = '⏱ ' + fmt(Math.floor((Date.now() - S.active.start) / 1000));
   if (!rt) return;
   const left = Math.ceil((rt.end - Date.now()) / 1000);
-  if (left <= 0) { skipRest(); beep(); navigator.vibrate && navigator.vibrate([200, 100, 200]); }
-  else $('#tleft').textContent = fmt(left);
+  if (left <= 0) { skipRest(); beep(); vib([200, 100, 200]); say('Siguiente serie'); }
+  else { $('#tleft').textContent = fmt(left); if (left <= 3 && rt.lb !== left) { rt.lb = left; beep(520, .12); say(String(left)); } }
 }
 setInterval(tick, 250);
 

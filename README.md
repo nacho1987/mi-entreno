@@ -3,6 +3,10 @@
 App web para registrar gimnasio, fútbol, HIIT, calistenia y movilidad, con alternativas cuando una máquina está ocupada.
 Funciona sin conexión y se puede instalar en el celular como una app.
 
+## Novedades (sonido)
+
+- **🔔 Sonido, vibración y voz**: en Historial → «Sonido y vibración» puedes activar o apagar los pitidos, la vibración y una voz en español que dice «tres, dos, uno», «Trabajo», «Descanso» y «Terminaste». La cuenta regresiva de 3 segundos ahora también suena en los descansos entre series.
+
 ## Novedades (Animal Flow)
 
 - **🐾 Animal Flow**: 12 movimientos nuevos en el suelo (beast, cangrejo, simio, escorpión, switch, underswitch, paso al frente y patada lateral) y un enfoque «Animal Flow» en el generador. Solo, es una sesión de movilidad y control; combinado con otro enfoque, hace de calentamiento.
