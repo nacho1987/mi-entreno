@@ -140,7 +140,8 @@ const PAT = {
   mob:'Movilidad', cond:'Cardio / acondicionamiento',
   fwarm:'Fútbol · calentamiento', ftec:'Fútbol · técnica con balón', fvel:'Fútbol · velocidad y agilidad',
   fres:'Fútbol · resistencia', fprev:'Fútbol · prevención de lesiones',
-  plio:'Pliometría / saltos y potencia'
+  plio:'Pliometría / saltos y potencia',
+  flow:'Animal Flow / movimiento en el suelo'
 };
 // Claves de técnica por patrón de movimiento
 const TIPS = {
@@ -164,6 +165,7 @@ const TIPS = {
   fvel:'Máxima intensidad y descanso completo entre repeticiones (1–2 min). Si pierdes velocidad, para.',
   fres:'Ritmo que puedas sostener; en intervalos, alterna fuerte y suave sin parar del todo.',
   fprev:'Control total, sobre todo en la bajada y al aterrizar. Rodilla alineada con el pie.',
+  flow:'Muévete despacio y con control: lo importante es fluir de una posición a la siguiente, respirando. Mantén los hombros activos (lejos de las orejas) y las muñecas calientes; si te duelen, apoya los puños o los antebrazos.',
   plio:'Calienta bien antes. Pocas repeticiones pero explosivas y con técnica perfecta. Aterriza en silencio, con cadera atrás y rodillas alineadas con los pies. Descansa 1–2 min entre series y no los hagas con las piernas cansadas.'
 };
 const videoUrl = x => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(x.n + ' técnica ejercicio');
@@ -190,6 +192,7 @@ const RAW = {
   fvel:[['Sprints de 20 m','pc','4'],['Sprints de 10 m desde parado','pc','5'],['Cambios de dirección 5-10-5','conos','4'],['Pies rápidos (escalera o líneas)','conos','20s'],['Saltos laterales','pc','20s'],['Sprint con balón 20 m','balon','4']],
   fres:[['Carrera continua','pc','15-20 min'],['Intervalos 30/30 (rápido/suave)','pc','8-10 min'],['Ida y vuelta (shuttle run)','pc','6'],['Fartlek (cambios de ritmo)','pc','12-15 min'],['Partidito o juego reducido','balon','10-15 min']],
   fprev:[['Curl nórdico (prevención isquios)','pc','5-8'],['Plancha Copenhague (aductores)','pc','20s por lado'],['Saltos y aterrizaje controlado','pc','8'],['Equilibrio a una pierna','pc','30s por lado'],['Saltos a una pierna (pogo)','pc','10 por lado'],['Gemelos excéntricos en escalón','pc','12'],['Puente de isquios a una pierna','pc','10 por lado']],
+  flow:[['Beast: posición base (rodillas flotando)','pc','30s'],['Beast: caminata hacia adelante y atrás','pc','8 pasos'],['Beast: alcance con una mano','pc','8 por lado'],['Cangrejo: posición base (crab reach)','pc','8 por lado'],['Cangrejo: puente con alcance','pc','8 por lado'],['Simio (ape): sentadilla profunda con manos al suelo','pc','10'],['Simio: transición a beast','pc','8'],['Escorpión (scorpion reach)','pc','6 por lado'],['Switch: de cangrejo a beast','pc','8 por lado'],['Underswitch','pc','6 por lado'],['Paso al frente (front step through)','pc','8 por lado'],['Patada lateral (side kick through)','pc','6 por lado']],
   plio:[['Salto vertical (CMJ)','pc','5'],['Salto en largo (broad jump)','pc','5'],['Salto al cajón','cajon','5'],['Salto en profundidad (drop jump)','cajon','4'],['Saltos de vallas o conos','conos','6'],['Sentadilla con salto','pc','6'],['Zancada con salto alternada','pc','6 por lado'],['Salto a una pierna','pc','5 por lado'],['Saltos laterales (skater)','pc','8 por lado'],['Saltos tuck (rodillas al pecho)','pc','6'],['Pogo jumps (saltos cortos de tobillo)','pc','20'],['Bounding (zancadas largas)','pc','20 m'],['Flexiones pliométricas (despegue de manos)','pc','6'],['Slam de balón medicinal','med','8'],['Lanzamiento rotacional de balón medicinal','med','6 por lado'],['Lanzamiento de balón medicinal sobre la cabeza','med','6'],['Giro explosivo con landmine','barra','5 por lado']]
 };
 const EX = Object.entries(RAW).flatMap(([p, l]) => l.map(([n, e, r]) => r ? {id:slug(n), n, p, e, r} : {id:slug(n), n, p, e}));
@@ -207,6 +210,7 @@ function defaultsFor(p){
   if (p === 'fvel') return {sets:2, reps:'4', rest:120};
   if (p === 'fprev') return {sets:2, reps:'8', rest:45};
   if (p === 'plio') return {sets:3, reps:'5', rest:90};
+  if (p === 'flow') return {sets:2, reps:'8 por lado', rest:20};
   return {sets:3, reps:'10-15', rest:60};
 }
 // valores por defecto de un ejercicio concreto (algunos tienen sus propias reps)
@@ -218,10 +222,15 @@ const T1N = ['Press banca con barra','Press banca con mancuernas','Press inclina
 const T3N = ['Pec deck / contractor','Cruce de poleas','Aperturas con mancuernas','Pullover en polea alta','Pullover con mancuerna','Jalón a una mano','Extensión de cuádriceps','Sentadilla sissy','Curl femoral tumbado','Curl femoral sentado','Abducción en máquina','Abducción con banda','Patada de glúteo en polea','Puente de glúteo'];
 // Dificultad técnica: 1 = guiado / fácil de aprender · 3 = técnico o exigente (el resto es 2)
 const L1N = ['Sentadilla goblet','Sentadilla goblet con kettlebell','Prensa de piernas','Press de pecho en máquina','Press de hombro en máquina','Remo en máquina','Remo en polea baja','Jalón al pecho','Dominadas asistidas en máquina','Peso muerto rumano con mancuernas','Hip thrust con mancuerna','Hip thrust en máquina','Puente de glúteo','Zancadas con mancuernas','Step-up al banco','Plancha','Dead bug','Bird dog','Pallof press','Pallof press con banda','Press banca con mancuernas','Press de hombro con mancuernas','Remo con pecho apoyado (mancuernas)','Remo con mancuerna a una mano','Flexiones con banda','Sentadilla con peso corporal','Press banca en Smith','Sentadilla en Smith','Curl femoral sentado','Curl femoral tumbado','Remo con banda','Jalón con banda','Puente de isquios a una pierna','Salto vertical (CMJ)','Slam de balón medicinal','Lanzamiento de balón medicinal sobre la cabeza','Pogo jumps (saltos cortos de tobillo)'];
-const L3N = ['Sentadilla pistol (asistida)','Sentadilla sissy','Curl nórdico','Curl nórdico (prevención isquios)','Buenos días','Flexiones en pino (asistidas)','Dominadas','Dominadas supinas (chin-up)','Fondos en paralelas','Sentadilla frontal','Peso muerto a una pierna','Rueda abdominal','Elevación de piernas colgado','Hollow hold','Salto en profundidad (drop jump)','Bounding (zancadas largas)','Zancada con salto alternada','Salto a una pierna','Flexiones pliométricas (despegue de manos)','Saltos de vallas o conos','Plancha Copenhague','Plancha Copenhague (aductores)'];
+const L3N = ['Underswitch','Escorpión (scorpion reach)','Patada lateral (side kick through)','Sentadilla pistol (asistida)','Sentadilla sissy','Curl nórdico','Curl nórdico (prevención isquios)','Buenos días','Flexiones en pino (asistidas)','Dominadas','Dominadas supinas (chin-up)','Fondos en paralelas','Sentadilla frontal','Peso muerto a una pierna','Rueda abdominal','Elevación de piernas colgado','Hollow hold','Salto en profundidad (drop jump)','Bounding (zancadas largas)','Zancada con salto alternada','Salto a una pierna','Flexiones pliométricas (despegue de manos)','Saltos de vallas o conos','Plancha Copenhague','Plancha Copenhague (aductores)'];
 // Función dentro del patrón: core (ext = anti-extensión, rot = anti-rotación, lat = anti-flexión lateral / cargas), hombro (side = lateral, rear = posterior),
 // movilidad (low/up/all = calentamiento por zona, cool = estática para el final), saltos (v vertical, h horizontal, u unilateral, a tobillo/rigidez, t lanzamientos)
 const SUBS = {
+  beast:['Beast: posición base (rodillas flotando)','Beast: caminata hacia adelante y atrás','Beast: alcance con una mano'],
+  crab:['Cangrejo: posición base (crab reach)','Cangrejo: puente con alcance'],
+  ape:['Simio (ape): sentadilla profunda con manos al suelo','Simio: transición a beast'],
+  scorp:['Escorpión (scorpion reach)'],
+  trans:['Switch: de cangrejo a beast','Underswitch','Paso al frente (front step through)','Patada lateral (side kick through)'],
   ext:['Plancha','Hollow hold','Rueda abdominal','Dead bug','Plancha con toque de hombro'],
   rot:['Rotación con landmine (giro de tronco)','Pallof press','Pallof press con banda','Bird dog','Leñador en polea','Russian twist'],
   lat:['Plancha lateral','Plancha Copenhague','Paseo del granjero','Paseo de maleta (una mano)','Paseo del granjero con kettlebell'],
@@ -252,7 +261,7 @@ const BLK = {warm:{n:'Calentamiento', i:'🔥'}, pow:{n:'Potencia / pliometría'
   circ:{n:'Circuito / HIIT', i:'🔁'}, cool:{n:'Vuelta a la calma', i:'🧘'}};
 const BORD = ['warm','pow','str','circ','cool'];
 const ADDPAT = {warm:'mob', pow:'plio', circ:'cond', cool:'mob', str:''};
-const blockOf = p => ({mob:'warm', fwarm:'warm', plio:'pow', fvel:'pow', cond:'circ'})[p] || 'str';
+const blockOf = p => ({mob:'warm', flow:'str', fwarm:'warm', plio:'pow', fvel:'pow', cond:'circ'})[p] || 'str';
 const bOf = it => it.b || blockOf(exById(it.exId).p);
 const CIRC = {rounds:3, work:40, rest:20, restR:60};
 const multiBlock = list => new Set(list.map(bOf)).size > 1;
@@ -832,6 +841,7 @@ const GEN = {
   cali:  ['Calistenia',         ['tv1','eh1','sq1','th1','un2','core:ext'], ['tv1','eh1','sq1','th1','un2'], 1],
   core:  ['Core',               ['core:ext','core:rot','core:lat','core:flex','core:ext','core:rot'], ['core:ext','core:rot','core:lat'], 2],
   hiit:  ['Circuito HIIT',      ['cond','sq2','eh2','cond','core:ext','cond'], ['cond','cond','cond','core:ext'], 3],
+  flow:  ['Animal Flow',        ['flow:ape','flow:beast','flow:crab','flow:trans','flow:scorp','flow:trans','flow:beast','flow:crab'], ['flow:ape','flow:beast','flow:crab','flow:trans'], 0.2],
   mob:   ['Movilidad',          ['mob','mob','mob','mob','mob','mob','mob','mob'], ['mob','mob','mob','mob','mob'], 0],
   plio:  ['Pliometría',         ['plio:v','plio:h','plio:u','plio:t','plio:a'], ['plio:v','plio:h','plio:u'], 0.5]
 };
@@ -904,7 +914,7 @@ function doGen(){
     // en un mismo patrón, que el segundo ejercicio use otro equipo (barra + mancuernas, p. ej.)
     const pe = items.filter(i => exById(i.exId).p === p).map(i => exById(i.exId).e), dv = c.filter(x => !pe.includes(x.e)); if (dv.length) c = dv;
     // en core, movilidad, saltos, cardio y fútbol, evitar repetir la misma familia (dos «Plancha», dos «Paseo»…)
-    if (p === 'core' || p === 'mob' || p === 'plio' || p === 'cond' || p[0] === 'f') {
+    if (p === 'core' || p === 'mob' || p === 'plio' || p === 'cond' || p === 'flow' || p[0] === 'f') {
       const fam = x => norm(x.n).split(' ')[0], seen = new Set(items.map(i => fam(exById(i.exId))));
       const varied = c.filter(x => !seen.has(fam(x)));
       if (varied.length) c = varied;
@@ -917,6 +927,7 @@ function doGen(){
     if (p === 'plio' && lvl === 1) d.sets = 2;
     let b = blockOf(p);
     if (f === 'hiit') b = 'circ';
+    if (f === 'flow' && combo) { b = 'warm'; d.sets = 1; }   // combinado con otro enfoque, el flow es el calentamiento
     if (f === 'mob' && !combo) b = 'str';           // rutina solo de movilidad: es la parte principal
     const q = STRP.includes(p) ? (sub === 'rear' ? 2 : tt) : 0;   // prioridad: si falta tiempo, se quita primero lo de q más alto
     items.push({exId:x.id, ...d, b, ...(q ? {q} : {}), ...extra});
@@ -924,7 +935,7 @@ function doGen(){
   const lowF = fs.some(f => ['pierna','prefut','full','plio','futbol'].includes(f)), upF = fs.some(f => ['torso','empuje','tiron','full','cali'].includes(f));
   const strF = fs.some(f => STRF.includes(f));
   // 1) calentamiento dinámico de la zona que vas a trabajar (la estática queda para el final)
-  if (gen.wu && !has('mob') && !has('futbol')) (lowF && !upF ? ['mob:low','mob:low','mob:all'] : upF && !lowF ? ['mob:up','mob:up','mob:all'] : ['mob:low','mob:up','mob:all'])
+  if (gen.wu && !has('mob') && !has('flow') && !has('futbol')) (lowF && !upF ? ['mob:low','mob:low','mob:all'] : upF && !lowF ? ['mob:up','mob:up','mob:all'] : ['mob:low','mob:up','mob:all'])
     .forEach(t => add(t, wuEq, 'wu', {sets:1, rest:0, b:'warm', fin:'w'}));
   // 2) potencia / saltos: antes de la fuerza y con el cuerpo fresco (el objetivo «Potencia» lo añade solo)
   if (!has('plio') && !has('hiit') && (gen.pw || (['pot','pf'].includes(goal) && strF)))
@@ -961,8 +972,8 @@ function doGen(){
   }
   const why = genWhy(items, fs, strF, combo);
   items.forEach(it => { delete it.fin; delete it.q; });
-  const main = fs.find(f => f !== 'mob' && f !== 'core');
-  const type = main ? ({cali:'cali', hiit:'hiit', futbol:'futbol'}[main] || 'gym') : (fs.includes('mob') ? 'mob' : 'gym');
+  const main = fs.find(f => f !== 'mob' && f !== 'core' && f !== 'flow');
+  const type = main ? ({cali:'cali', hiit:'hiit', futbol:'futbol'}[main] || 'gym') : (fs.includes('mob') || fs.includes('flow') ? 'mob' : 'gym');
   draft = {id:(draft && draft.gen) ? draft.id : uid(), name:'⚡ ' + fs.map(f => GEN[f][0]).join(' + ') + (strF ? ' · ' + GOAL[goal].n : ''), type, items, bo:BORD.slice(), gen:true, why, warn};
   if (items.some(it => it.b === 'circ')) draft.circ = circ || {...CIRC};
   tmpBlocked = Object.keys(EQ).filter(k => !baseEq.includes(k));
@@ -1028,7 +1039,7 @@ const estMin = (items, circ) => {
 };
 // Recorta la rutina hasta que quepa en los minutos dados: primero baja series, luego quita bloques opcionales y accesorios
 function fitTime(items, minutes, circ){
-  const pr = p => ({eh:1,ev:1,th:1,tv:1,sq:1,hi:1,cond:1,ftec:1,fvel:1,un:2,gl:2,core:2,mob:2,plio:2,fwarm:2,fres:2,fprev:2}[p] || 3);
+  const pr = p => ({eh:1,ev:1,th:1,tv:1,sq:1,hi:1,cond:1,ftec:1,fvel:1,un:2,gl:2,core:2,mob:2,flow:2,plio:2,fwarm:2,fres:2,fprev:2}[p] || 3);
   for (let guard = 0; guard < 200 && estMin(items, circ) > minutes; guard++) {
     const big = items.find(i => i.sets > 3 && bOf(i) !== 'circ'); if (big) { big.sets--; continue; }
     if (items.length > 3) {
@@ -1255,7 +1266,7 @@ function importData(f){
 }
 
 /* ---------- GRÁFICAS ---------- */
-const GROUP = {eh:'Pecho', th:'Espalda', tv:'Espalda', ev:'Hombro', lat:'Hombro', sq:'Pierna', hi:'Pierna', un:'Pierna', calf:'Pierna', gl:'Glúteo', bi:'Brazos', tri:'Brazos', core:'Core', plio:'Potencia'};
+const GROUP = {eh:'Pecho', th:'Espalda', tv:'Espalda', ev:'Hombro', lat:'Hombro', sq:'Pierna', hi:'Pierna', un:'Pierna', calf:'Pierna', gl:'Glúteo', bi:'Brazos', tri:'Brazos', core:'Core', plio:'Potencia', flow:'Core'};
 const dm = d => { const [y, m, dd] = d.split('-'); return +dd + '/' + +m; };
 // serie de progreso de un ejercicio: peso máximo por sesión (o reps máximas si no usa peso)
 function exSeries(id){

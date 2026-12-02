@@ -3,6 +3,10 @@
 App web para registrar gimnasio, fútbol, HIIT, calistenia y movilidad, con alternativas cuando una máquina está ocupada.
 Funciona sin conexión y se puede instalar en el celular como una app.
 
+## Novedades (Animal Flow)
+
+- **🐾 Animal Flow**: 12 movimientos nuevos en el suelo (beast, cangrejo, simio, escorpión, switch, underswitch, paso al frente y patada lateral) y un enfoque «Animal Flow» en el generador. Solo, es una sesión de movilidad y control; combinado con otro enfoque, hace de calentamiento.
+
 ## Novedades (v19)
 
 - **Landmine**: 8 ejercicios nuevos (press de pecho y de hombro a una mano, remo a una mano, sentadilla goblet, zancada reversa, peso muerto rumano a una pierna, rotación de tronco y giro explosivo). Necesitan barra; el generador los usa en core, pierna, empuje, tirón y como lanzamiento de potencia.
