@@ -327,7 +327,7 @@ const subOf = x => SUB[x.id];
 
 /* ---------- bloques de una rutina ---------- */
 const BLK = {warm:{n:'Calentamiento', i:'🔥'}, pow:{n:'Potencia / pliometría', i:'⚡'}, str:{n:'Fuerza · parte principal', i:'🏋️'},
-  circ:{n:'Circuito / HIIT', i:'🔁'}, cool:{n:'Vuelta a la calma', i:'🧘'}};
+  circ:{n:'Circuito final', i:'🔁'}, cool:{n:'Vuelta a la calma', i:'🧘'}};
 const BORD = ['warm','pow','str','circ','cool'];
 const ADDPAT = {warm:'mob', pow:'plio', circ:'cond', cool:'mob', str:''};
 const blockOf = p => ({mob:'warm', flow:'str', fwarm:'warm', plio:'pow', fvel:'pow', cond:'circ'})[p] || 'str';
@@ -341,7 +341,9 @@ function sortBlocks(list, bo = BORD){
   s.forEach((it, i) => { if (it.ss && (i === s.length - 1 || bOf(s[i + 1]) !== bOf(it) || bOf(it) === 'circ')) delete it.ss; });
   list.splice(0, list.length, ...s); return list;
 }
-const blkHead = (b, extra = '') => `<div class="blkh"><span>${BLK[b].i} ${BLK[b].n}</span>${extra}</div>`;
+// el circuito solo se llama HIIT en las rutinas HIIT
+const blkName = (b, type) => b === 'circ' && type === 'hiit' ? 'Circuito HIIT' : BLK[b].n;
+const blkHead = (b, extra = '', type) => `<div class="blkh"><span>${BLK[b].i} ${blkName(b, type)}</span>${extra}</div>`;
 
 /* ---------- estado ---------- */
 function seed(){
@@ -554,7 +556,7 @@ function workList(){
   const a = S.active, lb = ssLabels(a.ex), mb = multiBlock(a.ex); let h = '', prev = null, circShown = false;
   a.ex.forEach((e, i) => {
     const b = bOf(e);
-    if (mb && b !== prev && !(b === 'circ' && circShown)) h += blkHead(b);
+    if (mb && b !== prev && !(b === 'circ' && circShown)) h += blkHead(b, '', a.type);
     prev = b;
     if (b === 'circ') { if (!circShown) h += circCard(); circShown = true; return; }
     h += exCard(e, i, lb[i]);
@@ -846,7 +848,7 @@ function edBlocks(){
     const x = exById(it.exId), b = bOf(it), circ = b === 'circ';
     if (b !== prev) {
       const k = used.indexOf(b);
-      h += blkHead(b, `<span class="acts">${k > 0 ? `<button class="icon" title="Subir bloque" onclick="mvBlock('${b}',-1)">↑</button>` : ''}${k < used.length - 1 ? `<button class="icon" title="Bajar bloque" onclick="mvBlock('${b}',1)">↓</button>` : ''}<button class="icon" title="Añadir a este bloque" onclick="edAdd('${b}')">+</button></span>`);
+      h += blkHead(b, `<span class="acts">${k > 0 ? `<button class="icon" title="Subir bloque" onclick="mvBlock('${b}',-1)">↑</button>` : ''}${k < used.length - 1 ? `<button class="icon" title="Bajar bloque" onclick="mvBlock('${b}',1)">↓</button>` : ''}<button class="icon" title="Añadir a este bloque" onclick="edAdd('${b}')">+</button></span>`, d.type);
       if (circ) { const c = d.circ, f = (k, l) => `<label>${l}<input class="inp" inputmode="numeric" value="${c[k]}" oninput="draft.circ.${k}=Math.max(${k === 'rounds' || k === 'work' ? 1 : 0},+this.value||0);updEst()"></label>`;
         h += `<div class="row4">${f('rounds', 'Rondas')}${f('work', 'Trabajo s')}${f('rest', 'Desc. s')}${f('restR', 'Entre rondas s')}</div>`; }
       prev = b;
@@ -1732,7 +1734,7 @@ function routineText(r){
   const mb = multiBlock(r.items), c = r.circ || CIRC; let prev = null;
   return `${(TYPES[r.type] || TYPES.otro).i} *${r.name}* · ~${Math.round(estMin(r.items, r.circ))} min\n` +
     r.items.map((it, k) => { const b = bOf(it); let h = '';
-      if (b !== prev && (mb || b === 'circ')) h = `\n${BLK[b].i} *${BLK[b].n}*${b === 'circ' ? ` — ${c.rounds} rondas · ${c.work}s / ${c.rest}s · ${c.restR}s entre rondas` : ''}\n`;
+      if (b !== prev && (mb || b === 'circ')) h = `\n${BLK[b].i} *${blkName(b, r.type)}*${b === 'circ' ? ` — ${c.rounds} rondas · ${c.work}s / ${c.rest}s · ${c.restR}s entre rondas` : ''}\n`;
       prev = b;
       return h + `${k + 1}. ${exById(it.exId).n} — ${b === 'circ' ? it.reps : it.sets + '×' + it.reps}${b !== 'circ' && it.rpe ? ' · RPE ' + it.rpe : ''}${it.ss ? ' 🔗 (superserie con el siguiente)' : b !== 'circ' && +it.rest ? ' · desc. ' + it.rest + 's' : ''}`; }).join('\n');
 }
