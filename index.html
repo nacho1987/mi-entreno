@@ -519,6 +519,7 @@ function startRoutine(id, mode){
       <button class="btn ghost full" onclick="closeModal();startRoutine('${id}','plain')">Hacer la rutina tal cual</button>`);
   }
   newSession(r.name, r.type, r.items, r.circ, mode !== 'plain');
+  if (r.noWarm) { S.active.noWarm = true; save(); render(); }
 }
 function startFree(type){ newSession(TYPES[type].n + ' – libre', type, []); }
 
@@ -624,6 +625,7 @@ function suggest(e){
 }
 // series de calentamiento para el primer ejercicio pesado de tren superior y de tren inferior
 function warmup(e, i){
+  if (S.active.noWarm) return '';
   const x = exById(e.exId), up = ['eh','ev','th','tv'], low = ['sq','hi'];
   if (![...up, ...low].includes(x.p) || !['barra','manc','maq','smith','polea','kb'].includes(x.e)) return '';
   const grp = up.includes(x.p) ? up : low;
@@ -997,7 +999,7 @@ function doGen(){
     if (p === 'plio' && lvl === 1) d.sets = 2;
     let b = blockOf(p);
     if (f === 'hiit') b = 'circ';
-    if (f === 'flow' && combo) { b = 'warm'; d.sets = 1; }   // combinado con otro enfoque, el flow es el calentamiento
+    if (f === 'flow' && combo && gen.wu) { b = 'warm'; d.sets = 1; }   // combinado con otro enfoque, el flow es el calentamiento
     if (f === 'mob' && !combo) b = 'str';           // rutina solo de movilidad: es la parte principal
     const q = STRP.includes(p) ? (sub === 'rear' ? 2 : tt) : 0;   // prioridad: si falta tiempo, se quita primero lo de q más alto
     items.push({exId:x.id, ...d, b, ...(q ? {q} : {}), ...extra});
@@ -1017,7 +1019,7 @@ function doGen(){
       let i = toks.map(tierTok).lastIndexOf(3); if (i < 0) i = toks.map(tierTok).lastIndexOf(2); if (i < 0) break; toks.splice(i, 1);
     }
     const eq = f === 'cali' ? ['pc'] : f === 'futbol' ? ['pc','balon','conos'] : baseEq;
-    toks.forEach(t => add(t, f === 'hiit' && !t.startsWith('cond') ? hiEq : eq, f));
+    toks.filter(t => gen.wu || !t.startsWith('fwarm')).forEach(t => add(t, f === 'hiit' && !t.startsWith('cond') ? hiEq : eq, f));
   });
   let circ = has('hiit') ? {...CIRC} : null;
   if (gen.fin && !has('hiit')) { ['cond','core:ext','cond'].forEach(t => add(t, baseEq, 'fin', {sets:3, reps:'30s', rest:15, b:'circ', fin:'f'})); circ = {rounds:3, work:30, rest:15, restR:45}; }
@@ -1026,10 +1028,11 @@ function doGen(){
   sortBlocks(items);
   const nStr = () => items.filter(i => bOf(i) === 'str' && STRP.includes(exById(i.exId).p)).length, full = nStr();
   if (gen.min) fitTime(items, gen.min, circ);
-  const nPow = items.filter(i => bOf(i) === 'pow').length;
-  const warn = strF && nStr() < 3 && nStr() < full
+  const nPow = items.filter(i => bOf(i) === 'pow').length, est = Math.round(estMin(items, circ));
+  let warn = strF && nStr() < 3 && nStr() < full
     ? `⏱ Con ${gen.min} min quedan solo ${nStr()} ejercicio${nStr() === 1 ? '' : 's'} de fuerza${nPow ? ' (más ' + nPow + ' de potencia)' : ''}; sin límite serían ${full}. Para tener más: elige más tiempo${gen.wu || gen.pw || gen.fin || gen.cool ? ', quita bloques extra' : ''} o cambia el objetivo a uno con descansos más cortos.`
     : '';
+  if (!warn && gen.min && est > gen.min) warn = `⏱ Con los bloques que elegiste la rutina dura ~${est} min (pediste ${gen.min}).`;
   if (gen.ss) {   // superseries solo entre grupos que no compiten (empuje/tirón/pierna); los principales pesados van solos en fuerza y potencia
     const str = it => bOf(it) === 'str' && STRP.includes(exById(it.exId).p);
     const side = it => { const x = exById(it.exId); return ['eh','ev','tri'].includes(x.p) || (x.p === 'lat' && subOf(x) === 'side') ? 'push' : ['th','tv','bi','lat'].includes(x.p) ? 'pull' : 'legs'; };
@@ -1045,6 +1048,7 @@ function doGen(){
   const main = fs.find(f => f !== 'mob' && f !== 'core' && f !== 'flow');
   const type = main ? ({cali:'cali', hiit:'hiit', futbol:'futbol'}[main] || 'gym') : (fs.includes('mob') || fs.includes('flow') ? 'mob' : 'gym');
   draft = {id:(draft && draft.gen) ? draft.id : uid(), name:'⚡ ' + fs.map(f => GEN[f][0]).join(' + ') + (strF ? ' · ' + GOAL[goal].n : ''), type, items, bo:BORD.slice(), gen:true, why, warn};
+  if (!gen.wu) draft.noWarm = true;
   if (items.some(it => it.b === 'circ')) draft.circ = circ || {...CIRC};
   tmpBlocked = Object.keys(EQ).filter(k => !baseEq.includes(k));
   closeModal(); go('edit');
@@ -1113,10 +1117,10 @@ function fitTime(items, minutes, circ){
   for (let guard = 0; guard < 200 && estMin(items, circ) > minutes; guard++) {
     const big = items.find(i => i.sets > 3 && bOf(i) !== 'circ'); if (big) { big.sets--; continue; }
     if (items.length > 3) {
-      let idx = 0, worst = -1;
+      let idx = -1, worst = -1;
       const mobs = items.filter(it => exById(it.exId).p === 'mob').length, warms = items.filter(it => it.fin === 'w').length;
-      items.forEach((it, k) => { const p = exById(it.exId).p, q = it.fin ? {f:6, c:5, p:(['pot','pf'].includes(gen.goal) ? .5 : 3.5), w:warms > 2 ? 4.5 : 1.5}[it.fin] : p === 'mob' && mobs > 2 ? 4 : (it.q || pr(p)); if (q >= worst) { worst = q; idx = k; } });
-      items.splice(idx, 1); continue;
+      items.forEach((it, k) => { if (it.fin === 'f' || it.fin === 'c') return; const p = exById(it.exId).p, q = it.fin ? {f:6, c:5, p:(['pot','pf'].includes(gen.goal) ? .5 : 3.5), w:warms > 2 ? 4.5 : 1.5}[it.fin] : p === 'mob' && mobs > 2 ? 4 : (it.q || pr(p)); if (q >= worst) { worst = q; idx = k; } });
+      if (idx >= 0) { items.splice(idx, 1); continue; }
     }
     if (circ && circ.rounds > 2 && items.some(i => bOf(i) === 'circ')) { circ.rounds--; continue; }
     const two = items.find(i => i.sets > 2 && bOf(i) !== 'circ'); if (two) { two.sets--; continue; }
