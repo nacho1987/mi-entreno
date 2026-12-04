@@ -327,16 +327,18 @@ const subOf = x => SUB[x.id];
 
 /* ---------- bloques de una rutina ---------- */
 const BLK = {warm:{n:'Calentamiento', i:'🔥'}, pow:{n:'Potencia / pliometría', i:'⚡'}, str:{n:'Fuerza · parte principal', i:'🏋️'},
-  circ:{n:'Circuito final', i:'🔁'}, cool:{n:'Vuelta a la calma', i:'🧘'}};
-const BORD = ['warm','pow','str','circ','cool'];
-const ADDPAT = {warm:'mob', pow:'plio', circ:'cond', cool:'mob', str:''};
+  circ:{n:'Circuito final', i:'🔁'}, abs:{n:'Core final', i:'🎯'}, cool:{n:'Vuelta a la calma', i:'🧘'}};
+const BORD = ['warm','pow','str','circ','abs','cool'];
+// rutinas guardadas con un orden anterior: añade los bloques que les falten antes de la vuelta a la calma
+const fullBo = bo => { const o = (bo || BORD).slice(); BORD.filter(b => !o.includes(b)).forEach(b => { const k = o.indexOf('cool'); o.splice(k < 0 ? o.length : k, 0, b); }); return o; };
+const ADDPAT = {warm:'mob', pow:'plio', circ:'cond', abs:'core', cool:'mob', str:''};
 const blockOf = p => ({mob:'warm', flow:'str', fwarm:'warm', plio:'pow', fvel:'pow', cond:'circ'})[p] || 'str';
 const bOf = it => it.b || blockOf(exById(it.exId).p);
 const CIRC = {rounds:3, work:40, rest:20, restR:60};
 const multiBlock = list => new Set(list.map(bOf)).size > 1;
 // ordena por bloque (estable) y quita superseries que cruzan de bloque o están en el circuito
 function sortBlocks(list, bo = BORD){
-  const k = it => bo.indexOf(bOf(it));
+  const o = fullBo(bo), k = it => o.indexOf(bOf(it));
   const s = list.map((it, i) => [it, i]).sort((a, b) => k(a[0]) - k(b[0]) || a[1] - b[1]).map(a => a[0]);
   s.forEach((it, i) => { if (it.ss && (i === s.length - 1 || bOf(s[i + 1]) !== bOf(it) || bOf(it) === 'circ')) delete it.ss; });
   list.splice(0, list.length, ...s); return list;
@@ -818,7 +820,7 @@ function vRut(){
     (S.routines.length > 1 ? `<button class="btn danger full" style="margin-top:8px" onclick="delAllRoutines()">🗑 Borrar todas las rutinas</button>` : '');
 }
 const clone = o => JSON.parse(JSON.stringify(o));
-const blkSum = r => (r.bo || BORD).map(b => { const n = r.items.filter(i => bOf(i) === b).length; return n ? BLK[b].i + n : ''; }).filter(Boolean).join(' → ');
+const blkSum = r => fullBo(r.bo).map(b => { const n = r.items.filter(i => bOf(i) === b).length; return n ? BLK[b].i + n : ''; }).filter(Boolean).join(' → ');
 function newRoutine(){ draft = {id:uid(), name:'Nueva rutina', type:'gym', items:[]}; go('edit'); }
 function editRoutine(id){ draft = clone(S.routines.find(r => r.id === id)); go('edit'); }
 function dupRoutine(id){ const r = clone(S.routines.find(r => r.id === id)); r.id = uid(); r.name += ' (copia)'; S.routines.push(r); save(); render(); }
@@ -840,7 +842,7 @@ function vEdit(){
 }
 // editor agrupado por bloques: cada bloque con su cabecera, orden y, en el circuito, rondas y tiempos
 function edBlocks(){
-  const d = draft; d.bo = d.bo || BORD.slice(); sortBlocks(d.items, d.bo);
+  const d = draft; d.bo = fullBo(d.bo); sortBlocks(d.items, d.bo);
   const used = d.bo.filter(b => d.items.some(it => bOf(it) === b)), lb = ssLabels(d.items);
   if (used.includes('circ')) d.circ = d.circ || {...CIRC};
   let h = '', prev = null;
@@ -930,7 +932,7 @@ const GOAL = {
   sal:{n:'Salud y forma', d:'constancia y buena técnica, con un volumen que puedas sostener', t1:[3,'8-10',90,7], t2:[2,'10-12',75,7], t3:[2,'12-15',60,7]}
 };
 const LVN = {1:'Principiante', 2:'Intermedio', 3:'Avanzado'};
-var gen = {fs:['full'], eq:Object.keys(EQ), min:0, ss:false, wu:true, pw:false, fin:false, cool:false, goal:'hip', lvl:2};
+var gen = {fs:['full'], eq:Object.keys(EQ), min:0, ss:false, wu:true, pw:false, fin:false, abs:false, cool:false, goal:'hip', lvl:2};
 // rutina corta desde el aviso de huecos: sus ajustes no se quedan fijos para la próxima vez
 function gapGen(f){ openGen(); gen.restore = {fs:gen.fs.slice(), min:gen.min}; gen.fs = [f]; gen.min = 30; genBody(); }
 function openGen(){ if (gen.restore) { Object.assign(gen, gen.restore); delete gen.restore; } gen.eq = Object.keys(EQ).filter(hasEq); modal(`<h3>⚡ Generar rutina</h3><div id="gbody"></div>`); genBody(); }
@@ -949,6 +951,7 @@ function genBody(){
       <button class="chip ${gen.wu ? 'on' : ''}" onclick="gen.wu=!gen.wu;genBody()">🔥 Calentamiento</button>
       <button class="chip ${gen.pw ? 'on' : ''}" onclick="gen.pw=!gen.pw;genBody()">⚡ Potencia / saltos</button>
       <button class="chip ${gen.fin ? 'on' : ''}" onclick="gen.fin=!gen.fin;genBody()">🔁 Circuito final</button>
+      <button class="chip ${gen.abs ? 'on' : ''}" onclick="gen.abs=!gen.abs;genBody()">🎯 Core final</button>
       <button class="chip ${gen.cool ? 'on' : ''}" onclick="gen.cool=!gen.cool;genBody()">🧘 Vuelta a la calma</button></div>
     <div class="chips"><button class="chip ${gen.ss ? 'on' : ''}" onclick="gen.ss=!gen.ss;genBody()">🔗 Superseries (ahorran tiempo y espacio)</button></div>
     <button class="btn full" onclick="doGen()" ${gen.fs.length ? '' : 'disabled style="opacity:.4"'}>Generar</button>`;
@@ -1025,6 +1028,7 @@ function doGen(){
   });
   let circ = has('hiit') ? {...CIRC} : null;
   if (gen.fin && !has('hiit')) { ['cond','core:ext','cond'].forEach(t => add(t, baseEq, 'fin', {sets:3, reps:'30s', rest:15, b:'circ', fin:'f'})); circ = {rounds:3, work:30, rest:15, restR:45}; }
+  if (gen.abs) ['core:ext','core:rot','core:flex'].forEach(t => add(t, baseEq, 'abs', {sets:2, rest:30, b:'abs', fin:'a'}));   // abdominales, sin cardio
   if (gen.cool && !(has('mob') && !combo)) ['mob:cool','mob:cool'].forEach(t => add(t, wuEq, 'cool', {sets:1, rest:0, b:'cool', fin:'c'}));
   items.forEach(it => { if (it.b === 'circ') { it.rest = (circ || CIRC).rest; if (!isTimed(it.reps) && it.fin !== 'f' && !exById(it.exId).r) it.reps = (circ || CIRC).work + 's'; } });
   sortBlocks(items);
@@ -1032,7 +1036,7 @@ function doGen(){
   if (gen.min) fitTime(items, gen.min, circ);
   const nPow = items.filter(i => bOf(i) === 'pow').length, est = Math.round(estMin(items, circ));
   let warn = strF && nStr() < 3 && nStr() < full
-    ? `⏱ Con ${gen.min} min quedan solo ${nStr()} ejercicio${nStr() === 1 ? '' : 's'} de fuerza${nPow ? ' (más ' + nPow + ' de potencia)' : ''}; sin límite serían ${full}. Para tener más: elige más tiempo${gen.wu || gen.pw || gen.fin || gen.cool ? ', quita bloques extra' : ''} o cambia el objetivo a uno con descansos más cortos.`
+    ? `⏱ Con ${gen.min} min quedan solo ${nStr()} ejercicio${nStr() === 1 ? '' : 's'} de fuerza${nPow ? ' (más ' + nPow + ' de potencia)' : ''}; sin límite serían ${full}. Para tener más: elige más tiempo${gen.wu || gen.pw || gen.fin || gen.abs || gen.cool ? ', quita bloques extra' : ''} o cambia el objetivo a uno con descansos más cortos.`
     : '';
   if (!warn && gen.min && est > gen.min) warn = `⏱ Con los bloques que elegiste la rutina dura ~${est} min (pediste ${gen.min}).`;
   if (gen.ss) {   // superseries solo entre grupos que no compiten (empuje/tirón/pierna); los principales pesados van solos en fuerza y potencia
@@ -1121,7 +1125,7 @@ function fitTime(items, minutes, circ){
     if (items.length > 3) {
       let idx = -1, worst = -1;
       const mobs = items.filter(it => exById(it.exId).p === 'mob').length, warms = items.filter(it => it.fin === 'w').length;
-      items.forEach((it, k) => { if (it.fin === 'f' || it.fin === 'c') return; const p = exById(it.exId).p, q = it.fin ? {f:6, c:5, p:(['pot','pf'].includes(gen.goal) ? .5 : 3.5), w:warms > 2 ? 4.5 : 1.5}[it.fin] : p === 'mob' && mobs > 2 ? 4 : (it.q || pr(p)); if (q >= worst) { worst = q; idx = k; } });
+      items.forEach((it, k) => { if (it.fin === 'f' || it.fin === 'a' || it.fin === 'c') return; const p = exById(it.exId).p, q = it.fin ? {f:6, c:5, p:(['pot','pf'].includes(gen.goal) ? .5 : 3.5), w:warms > 2 ? 4.5 : 1.5}[it.fin] : p === 'mob' && mobs > 2 ? 4 : (it.q || pr(p)); if (q >= worst) { worst = q; idx = k; } });
       if (idx >= 0) { items.splice(idx, 1); continue; }
     }
     if (circ && circ.rounds > 2 && items.some(i => bOf(i) === 'circ')) { circ.rounds--; continue; }
@@ -1782,7 +1786,7 @@ function checkImport(code){
     inc = {name:String(d.n || 'Rutina compartida').slice(0, 60), type:TYPES[d.t] ? d.t : 'gym', items, cs};
     const lim = (v, a, b, def) => Math.min(b, Math.max(a, +v || def));
     if (Array.isArray(d.k)) inc.circ = {rounds:lim(d.k[0], 1, 20, 3), work:lim(d.k[1], 5, 600, 40), rest:lim(d.k[2], 0, 600, 20), restR:lim(d.k[3], 0, 900, 60)};
-    if (Array.isArray(d.o) && d.o.length === BORD.length && BORD.every(b => d.o.includes(b))) inc.bo = d.o.slice();
+    if (Array.isArray(d.o) && d.o.every(b => BORD.includes(b)) && new Set(d.o).size === d.o.length) inc.bo = fullBo(d.o);
   } catch(e) { history.replaceState(null, '', location.pathname + location.search); return; }
   const nm = id => (inc.cs.find(c => c.id === id) || exById(id)).n;
   modal(`<h3>📥 Rutina compartida</h3><p><b>${esc(inc.name)}</b> · ${inc.items.length} ejercicios</p>
