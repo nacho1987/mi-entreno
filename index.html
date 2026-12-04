@@ -493,7 +493,7 @@ function vHoy(){
 /* ---------- SESIÓN EN CURSO ---------- */
 function mkEx(exId, sets = 3, reps = '10', rest = 90, ss = false, b){ const e = {exId, reps, rest, sets:[...Array(+sets || 1)].map(() => ({w:'', r:'', d:false}))}; if (ss) e.ss = true; if (b) e.b = b; return e; }
 function newSession(name, type, items, circ, withProg = true){
-  if (S.active && !confirm('Ya hay un entrenamiento en curso. ¿Descartarlo y empezar otro?')) { go('work'); return; }
+  if (S.active && !confirm('Ya hay un entrenamiento en curso. ¿Descartarlo y empezar otro?')) { go('work'); return false; }
   const P = progNow(), useP = withProg && P && P.on && ['gym','cali'].includes(type), c = circ || CIRC;
   const ex = items.map(i => {
     const it = {...i}, b = bOf(it);
@@ -522,7 +522,7 @@ function startRoutine(id, mode){
       <button class="btn full" onclick="closeModal();startRoutine('${id}','prog')">Usar la semana ${P.wk} del bloque</button>
       <button class="btn ghost full" onclick="closeModal();startRoutine('${id}','plain')">Hacer la rutina tal cual</button>`);
   }
-  newSession(r.name, r.type, r.items, r.circ, mode !== 'plain');
+  if (newSession(r.name, r.type, r.items, r.circ, mode !== 'plain') === false) return;
   if (r.noWarm) { S.active.noWarm = true; save(); render(); }
 }
 function startFree(type){ newSession(TYPES[type].n + ' – libre', type, []); }
@@ -1005,6 +1005,7 @@ function doGen(){
     let b = blockOf(p);
     if (f === 'hiit') b = 'circ';
     if (f === 'flow' && combo && gen.wu) { b = 'warm'; d.sets = 1; }   // combinado con otro enfoque, el flow es el calentamiento
+    if (b === 'warm' && !gen.wu) b = 'cool';   // sin calentamiento, la movilidad combinada va al final
     if (f === 'mob' && !combo) b = 'str';           // rutina solo de movilidad: es la parte principal
     const q = STRP.includes(p) ? (sub === 'rear' ? 2 : tt) : 0;   // prioridad: si falta tiempo, se quita primero lo de q más alto
     items.push({exId:x.id, ...d, b, ...(q ? {q} : {}), ...extra});
@@ -1033,12 +1034,15 @@ function doGen(){
   items.forEach(it => { if (it.b === 'circ') { it.rest = (circ || CIRC).rest; if (!isTimed(it.reps) && it.fin !== 'f' && !exById(it.exId).r) it.reps = (circ || CIRC).work + 's'; } });
   sortBlocks(items);
   const nStr = () => items.filter(i => bOf(i) === 'str' && STRP.includes(exById(i.exId).p)).length, full = nStr();
+  const asked = items.slice();
   if (gen.min) fitTime(items, gen.min, circ);
+  const gone = BORD.filter(b => asked.some(i => bOf(i) === b) && !items.some(i => bOf(i) === b));   // bloques que desaparecieron al recortar
   const nPow = items.filter(i => bOf(i) === 'pow').length, est = Math.round(estMin(items, circ));
   let warn = strF && nStr() < 3 && nStr() < full
-    ? `⏱ Con ${gen.min} min quedan solo ${nStr()} ejercicio${nStr() === 1 ? '' : 's'} de fuerza${nPow ? ' (más ' + nPow + ' de potencia)' : ''}; sin límite serían ${full}. Para tener más: elige más tiempo${gen.wu || gen.pw || gen.fin || gen.abs || gen.cool ? ', quita bloques extra' : ''} o cambia el objetivo a uno con descansos más cortos.`
+    ? `⏱ Con ${gen.min} min ${nStr() === 1 ? 'queda' : 'quedan'} solo ${nStr()} ejercicio${nStr() === 1 ? '' : 's'} de fuerza${nPow ? ' (más ' + nPow + ' de potencia)' : ''}; sin límite serían ${full}. Para tener más: elige más tiempo${gen.wu || gen.pw || gen.fin || gen.abs || gen.cool ? ', quita bloques extra' : ''} o cambia el objetivo a uno con descansos más cortos.`
     : '';
   if (!warn && gen.min && est > gen.min) warn = `⏱ Con los bloques que elegiste la rutina dura ~${est} min (pediste ${gen.min}).`;
+  if (gone.length) warn += (warn ? ' ' : '⏱ ') + `Para ajustar a ${gen.min} min quité por completo: ${gone.map(b => BLK[b].n.toLowerCase()).join(', ')}.`;
   if (gen.ss) {   // superseries solo entre grupos que no compiten (empuje/tirón/pierna); los principales pesados van solos en fuerza y potencia
     const str = it => bOf(it) === 'str' && STRP.includes(exById(it.exId).p);
     const side = it => { const x = exById(it.exId); return ['eh','ev','tri'].includes(x.p) || (x.p === 'lat' && subOf(x) === 'side') ? 'push' : ['th','tv','bi','lat'].includes(x.p) ? 'pull' : 'legs'; };
@@ -1747,6 +1751,7 @@ function routineLink(r){
   const pack = {n:r.name, t:r.type, i:r.items.map(i => [i.exId, i.sets, i.reps, i.rest, i.ss ? 1 : 0, bOf(i), i.rpe || 0]), c:S.custom.filter(c => ids.has(c.id))};
   if (r.circ) pack.k = [r.circ.rounds, r.circ.work, r.circ.rest, r.circ.restR];
   if (r.bo) pack.o = r.bo;
+  if (r.noWarm) pack.nw = 1;
   return APP_URL + '#r=' + b64e(pack);   // siempre la dirección oficial, aunque abras la app desde otro lugar
 }
 var shareTxt = '';
@@ -1787,6 +1792,7 @@ function checkImport(code){
     const lim = (v, a, b, def) => Math.min(b, Math.max(a, +v || def));
     if (Array.isArray(d.k)) inc.circ = {rounds:lim(d.k[0], 1, 20, 3), work:lim(d.k[1], 5, 600, 40), rest:lim(d.k[2], 0, 600, 20), restR:lim(d.k[3], 0, 900, 60)};
     if (Array.isArray(d.o) && d.o.every(b => BORD.includes(b)) && new Set(d.o).size === d.o.length) inc.bo = fullBo(d.o);
+    if (d.nw === 1) inc.noWarm = true;
   } catch(e) { history.replaceState(null, '', location.pathname + location.search); return; }
   const nm = id => (inc.cs.find(c => c.id === id) || exById(id)).n;
   modal(`<h3>📥 Rutina compartida</h3><p><b>${esc(inc.name)}</b> · ${inc.items.length} ejercicios</p>
@@ -1799,7 +1805,7 @@ function dropIncoming(){ inc = null; history.replaceState(null, '', location.pat
 function saveIncoming(){
   inc.cs.forEach(c => { if (!S.custom.some(x => x.id === c.id)) S.custom.push(c); });
   const r = {id:uid(), name:inc.name, type:inc.type, items:inc.items};
-  if (inc.circ) r.circ = inc.circ; if (inc.bo) r.bo = inc.bo;
+  if (inc.circ) r.circ = inc.circ; if (inc.bo) r.bo = inc.bo; if (inc.noWarm) r.noWarm = true;
   S.routines.push(r);
   save(); dropIncoming(); go('rut');
 }
