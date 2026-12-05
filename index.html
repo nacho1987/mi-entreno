@@ -269,6 +269,40 @@ const RAW = {
   plio:[['Salto vertical (CMJ)','pc','5'],['Salto en largo (broad jump)','pc','5'],['Salto al cajón','cajon','5'],['Salto en profundidad (drop jump)','cajon','4'],['Saltos de vallas o conos','conos','6'],['Sentadilla con salto','pc','6'],['Zancada con salto alternada','pc','6 por lado'],['Salto a una pierna','pc','5 por lado'],['Saltos laterales (skater)','pc','8 por lado'],['Saltos tuck (rodillas al pecho)','pc','6'],['Pogo jumps (saltos cortos de tobillo)','pc','20'],['Bounding (zancadas largas)','pc','20 m'],['Flexiones pliométricas (despegue de manos)','pc','6'],['Slam de balón medicinal','med','8'],['Lanzamiento rotacional de balón medicinal','med','6 por lado'],['Lanzamiento de balón medicinal sobre la cabeza','med','6'],['Giro explosivo con landmine','barra','5 por lado']]
 };
 const EX = Object.entries(RAW).flatMap(([p, l]) => l.map(([n, e, r]) => r ? {id:slug(n), n, p, e, r} : {id:slug(n), n, p, e}));
+// variantes que solo se usan en las progresiones (v: el generador no las elige)
+EX.push(...[['Puente de glúteo a una pierna','gl','pc','8-12 por lado'],['Puente de glúteo a una pierna con pausa','gl','pc','8 por lado'],['Puente de glúteo con pies en balón de estabilidad','gl','pc','8-12'],['Puente a una pierna con pie en balón de estabilidad','gl','pc','6-10 por lado'],['Hip thrust a una pierna','gl','pc','8-12 por lado'],
+  ['Flexiones inclinadas (manos elevadas)','eh','pc','10-15'],['Flexiones con rotación (T)','eh','pc','6-10 por lado'],['Flexiones pike con pies elevados','ev','pc'],['Dominadas con lastre','tv','pc','4-6'],['Remo invertido con pies elevados','th','pc'],['Remo invertido arquero','th','pc','6 por lado'],['Remo renegado','th','manc','8 por lado'],['Fondos con lastre','eh','pc','4-8'],
+  ['Sentadilla pistol libre','sq','pc','5 por lado'],['Zancada con rotación y balón medicinal','un','med','8 por lado'],['Curl femoral con balón de estabilidad','hi','pc','8-12'],['Curl femoral con balón a una pierna','hi','pc','6-8 por lado'],
+  ['Elevación de rodillas colgado','core','pc','10-12'],['Limpiaparabrisas colgado','core','pc','5 por lado'],['Pallof press de rodillas','core','polea','10 por lado'],['Pallof press con paso lateral','core','polea','8 por lado'],['Pallof press en zancada','core','polea','8 por lado'],['Russian twist con balón medicinal','core','med','20'],['Gemelos a una pierna en escalón','calf','pc','10-15 por lado']
+].map(([n, p, e, r]) => ({id:slug(n), n, p, e, v:true, ...(r ? {r} : {})})));
+// escaleras de dificultad: de más fácil a más difícil
+const LADDERS = [
+  ['Puente de glúteo','Puente de glúteo sostenido','Puente de glúteo a una pierna','Puente de glúteo a una pierna con pausa','Puente de glúteo con pies en balón de estabilidad','Puente a una pierna con pie en balón de estabilidad'],
+  ['Hip thrust con mancuerna','Hip thrust con barra','Hip thrust a una pierna'],
+  ['Flexiones inclinadas (manos elevadas)','Flexiones','Flexiones con pies elevados','Flexiones con rotación (T)','Flexiones arqueras','Flexiones pliométricas (despegue de manos)'],
+  ['Flexiones pike','Flexiones pike con pies elevados','Flexiones en pino (asistidas)'],
+  ['Press de hombro a una mano con landmine','Press landmine con rotación'],
+  ['Fondos en banco','Fondos en paralelas','Fondos con lastre'],
+  ['Jalón al pecho','Dominadas asistidas en máquina','Dominadas negativas','Dominadas supinas (chin-up)','Dominadas','Dominadas con lastre'],
+  ['Remo invertido (australiano)','Remo invertido con pies elevados','Remo invertido arquero'],
+  ['Remo con pecho apoyado (mancuernas)','Remo con mancuerna a una mano','Remo renegado'],
+  ['Sentadilla con peso corporal','Sentadilla goblet','Sentadilla frontal'],
+  ['Step-up al banco','Sentadilla búlgara','Sentadilla búlgara con mancuernas','Sentadilla pistol (asistida)','Sentadilla pistol libre'],
+  ['Zancadas caminando','Zancadas con mancuernas','Zancada con rotación y balón medicinal','Zancada con salto alternada'],
+  ['Puente de isquios a una pierna','Curl femoral con balón de estabilidad','Curl femoral con balón a una pierna','Curl nórdico'],
+  ['Peso muerto rumano con mancuernas','Peso muerto a una pierna'],
+  ['Dead bug','Hollow hold','V-ups'],
+  ['Plancha','Plancha con toque de hombro','Rueda abdominal'],
+  ['Plancha lateral','Plancha Copenhague'],
+  ['Elevación de piernas tumbado','Elevación de rodillas colgado','Elevación de piernas colgado','Limpiaparabrisas colgado'],
+  ['Pallof press de rodillas','Pallof press','Pallof press con paso lateral','Pallof press en zancada'],
+  ['Crunch','Crunch en polea'],
+  ['Russian twist','Russian twist con balón medicinal'],
+  ['Gemelos en escalón','Gemelos a una pierna en escalón'],
+  ['Sentadilla con salto','Saltos tuck (rodillas al pecho)'],
+  ['Salto al cajón','Salto en profundidad (drop jump)'],
+  ['Saltos laterales (skater)','Salto lateral a una pierna']
+].map(l => l.map(slug));
 const allEx = () => EX.concat(S.custom);
 const exById = id => allEx().find(x => x.id === id) || {id, n:'(ejercicio eliminado)', p:'core', e:'pc'};
 
@@ -668,6 +702,7 @@ function exCard(e, i, lb){
       <input inputmode="numeric" value="${esc(s.r)}" placeholder="${esc(f.r)}" oninput="setVal(${i},${j},'r',this.value)">
       <button class="chk" onclick="toggleSet(${i},${j})">✓</button></div>`; }).join('')}</div>
     ${x.e !== 'pc' && e.sets.some(z => !z.d) && !isTimed(e.reps) ? `<div class="row2" style="margin-top:6px"><button class="btn sm ghost" onclick="bumpW(${i},-1)">− peso</button><button class="btn sm ghost" onclick="bumpW(${i},1)">+ peso</button></div>` : ''}
+    ${stepBtns(e.exId, `workStep.bind(null,${i})`)}
     <div class="row2"><button class="btn sm ghost" onclick="addSet(${i})">+ Serie</button><button class="btn sm warn" onclick="swapEx(${i})">🔄 Cambiar (ocupado)</button></div>
   </section>`;
 }
@@ -718,6 +753,7 @@ function addToWork(){
 }
 function exMenu(i){
   modal(`<h3>${esc(exById(S.active.ex[i].exId).n)}</h3>
+    ${stepBtns(S.active.ex[i].exId, `closeModal();workStep.bind(null,${i})`)}
     <button class="btn ghost full" onclick="moveWork(${i},-1)">↑ Mover arriba</button>
     <button class="btn ghost full" onclick="moveWork(${i},1)">↓ Mover abajo</button>
     ${bOf(S.active.ex[i]) === 'circ' ? `<button class="btn warn full" onclick="closeModal();swapEx(${i})">🔄 Cambiar por alternativa</button>` : ''}
@@ -919,6 +955,7 @@ function edBlocks(){
       : `<div class="row3"><label>Series<input class="inp" inputmode="numeric" value="${it.sets}" oninput="draft.items[${i}].sets=+this.value||1;updEst()"></label>
         <label>Reps<input class="inp" value="${esc(it.reps)}" oninput="draft.items[${i}].reps=this.value;updEst()"></label>
         <label>Descanso (s)<input class="inp" inputmode="numeric" value="${it.rest}" oninput="draft.items[${i}].rest=+this.value||0;updEst()"></label></div>`}
+      ${stepBtns(it.exId, `edStep.bind(null,${i})`)}
       <div class="exh"><button class="btn sm ghost" onclick="edSwap(${i})">🔄 Alternativa</button>
         <select class="mini" onchange="setBlk(${i},this.value)">${BORD.map(k => `<option value="${k}" ${k === b ? 'selected' : ''}>${BLK[k].i} ${BLK[k].n}</option>`).join('')}</select></div></section>
       ${!circ && i < d.items.length - 1 && bOf(d.items[i + 1]) === b ? `<button class="sslink ${it.ss ? 'on' : ''}" onclick="draft.items[${i}].ss=!draft.items[${i}].ss;render()">🔗 ${it.ss ? 'En superserie con el siguiente ✓' : 'Hacer superserie con el siguiente'}</button>` : ''}`;
@@ -1040,7 +1077,7 @@ function doGen(){
   // rellena una ranura: elige el ejercicio adecuado a su papel, sin repetir y respetando equipo y nivel
   const add = (tok, eq, f, extra = {}) => {
     const [, p, sub, tr] = tok.match(/^([a-z]+)(?::([a-z]+))?(\d)?$/);
-    let c = allEx().filter(x => x.p === p && !used.has(x.id) && !S.gym.ban.includes(x.id) && eq.includes(x.e));
+    let c = allEx().filter(x => !x.v && x.p === p && !used.has(x.id) && !S.gym.ban.includes(x.id) && eq.includes(x.e));
     if (lvl === 1) c = c.filter(x => lvlOf(x) < 3);   // el principiante nunca recibe movimientos de dificultad alta
     if (sub) { const s = c.filter(x => subOf(x) === sub); if (s.length || p === 'mob' || sub === 'iso') c = s; }
     if (tr) for (const t of [+tr, +tr + 1, +tr - 1, +tr + 2, +tr - 2]) { const s = c.filter(x => tierOf(x) === t); if (s.length) { c = s; break; } }
@@ -1309,6 +1346,35 @@ function exList(){
   $('#exlist').innerHTML = Object.entries(g).map(([p, xs]) => `<h2>${PAT[p]}</h2><div class="card" style="padding:0 12px">${xs.map(x =>
     `<button class="pitem ${okEx(x) ? '' : 'dim'}" onclick="exInfo('${x.id}')"><span>${esc(x.n)}${S.gym.ban.includes(x.id) ? ' 🚫' : ''}${S.notes[x.id] ? ' 📝' : ''}</span><small>${EQ[x.e]}</small></button>`).join('')}</div>`).join('') || '<p class="muted">Nada encontrado.</p>';
 }
+/* ---------- más fácil / más difícil ---------- */
+const ladderOf = id => LADDERS.find(l => l.includes(id));
+// siguiente escalón disponible en tu gimnasio (dir: -1 más fácil, +1 más difícil)
+function stepId(id, dir){
+  const l = ladderOf(id); if (!l) return null;
+  for (let k = l.indexOf(id) + dir; k >= 0 && k < l.length; k += dir) if (okEx(exById(l[k]))) return l[k];
+  return null;
+}
+// repeticiones al cambiar de escalón: las propias de la variante; si no tiene, se mantienen salvo que cambie el tipo (tiempo o por lado)
+function stepReps(old, id){
+  const x = exById(id); if (x.r) return x.r;
+  return isTimed(old) || /lado/.test(old) ? defs(x).reps : old;
+}
+const stepBtns = (id, call) => ladderOf(id) ? `<div class="row2" style="margin-top:6px">${[[-1, '⬇ Más fácil'], [1, '⬆ Más difícil']].map(([d, t]) =>
+  `<button class="btn sm ghost" onclick="${call}(${d})" ${stepId(id, d) ? '' : 'disabled style="opacity:.35"'}>${t}</button>`).join('')}</div>` : '';
+function workStep(i, dir){
+  const e = S.active.ex[i], id = stepId(e.exId, dir); if (!id) return;
+  if (e.sets.some(z => z.d)) return toast('Ya marcaste series de este ejercicio. Para seguir con otra variante usa «+ Añadir ejercicio».');
+  if (!e.from) e.from = e.exId;
+  if (e.from === id) delete e.from;
+  if (bOf(e) !== 'circ') e.reps = stepReps(e.reps, id);
+  e.exId = id; e.sets.forEach(s => { s.w = ''; s.r = ''; delete s.t; });
+  save(); render(); toast((dir > 0 ? '⬆ ' : '⬇ ') + exById(id).n);
+}
+function edStep(i, dir){
+  const it = draft.items[i], id = stepId(it.exId, dir); if (!id) return;
+  if (bOf(it) !== 'circ') it.reps = stepReps(it.reps, id);
+  it.exId = id; render(); toast((dir > 0 ? '⬆ ' : '⬇ ') + exById(id).n);
+}
 function exInfo(id){
   const x = exById(id);
   const hist = S.sessions.filter(s => (s.ex || []).some(e => e.exId === id)).slice(-5).reverse();
@@ -1318,6 +1384,7 @@ function exInfo(id){
   modal(`<h3>${esc(x.n)}</h3><p class="muted">${PAT[x.p]} · ${EQ[x.e]}${x.r ? ' · ' + esc(x.r) : ''}</p>
     ${TIPS[x.p] ? `<div class="tipbox">📖 ${esc(TIPS[x.p])}</div>` : ''}
     <a class="link" href="${videoUrl(x)}" target="_blank" rel="noopener">▶ Ver videos de la técnica en YouTube</a>
+    ${ladderOf(id) ? `<h2>Progresión (de fácil a difícil)</h2>${ladderOf(id).map((k, n) => `<div class="stat"><span class="${k === id ? 'last' : ''}" style="cursor:pointer" onclick="exInfo('${k}')">${n + 1}. ${esc(exById(k).n)}${k === id ? ' ◀' : ''}</span></div>`).join('')}` : ''}
     <label>📝 Mi nota (asiento, agarre, qué máquina…)<textarea class="inp" rows="2" placeholder="Ej: asiento en 4, agarre neutro" oninput="setNote('${id}',this.value)">${esc(S.notes[id] || '')}</textarea></label>
     ${!hasEq(x.e) ? `<p class="warnt">⚠️ Tu gimnasio no tiene ${EQ[x.e].toLowerCase()} (según «Mi gimnasio»).</p>` : ''}
     <button class="btn sm ${banned ? '' : 'ghost'}" onclick="togArr(S.gym.ban,'${id}');save();exInfo('${id}');if(tab==='ex')exList()">${banned ? '✓ Volver a proponer este ejercicio' : '🚫 No proponer este ejercicio'}</button>
