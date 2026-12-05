@@ -203,6 +203,7 @@ const TYPES = {
   cali:{n:'Calistenia', i:'🤸'}, mob:{n:'Movilidad', i:'🧘'}, otro:{n:'Otro', i:'✨'}
 };
 const PAT = {
+  hyb:'Híbrido funcional',
   eh:'Pecho / empuje horizontal', ev:'Hombro / empuje vertical', th:'Espalda / remo', tv:'Espalda / jalón y dominada',
   sq:'Cuádriceps / sentadilla', hi:'Femoral / bisagra de cadera', un:'Pierna unilateral', gl:'Glúteo',
   lat:'Hombro lateral / posterior', bi:'Bíceps', tri:'Tríceps', core:'Core', calf:'Gemelos',
@@ -214,6 +215,7 @@ const PAT = {
 };
 // Claves de técnica por patrón de movimiento
 const TIPS = {
+  hyb:'Mirá el video antes de probarlo. Empezá liviano o con la variante más fácil y priorizá el control.',
   eh:'Escápulas juntas y hacia abajo, pies firmes. Baja controlado hasta el pecho y empuja sin rebotar.',
   ev:'Glúteos y abdomen apretados para no arquear la espalda. Empuja en línea recta por encima de la cabeza.',
   th:'Espalda neutra, tira con los codos hacia la cadera y junta las escápulas al final. Sin balancearte.',
@@ -256,6 +258,8 @@ const RAW = {
   calf:[['Gemelos en máquina','maq'],['Gemelos en Smith','smith'],['Gemelos de pie con mancuerna','manc'],['Gemelos en prensa','maq'],['Gemelos en escalón','pc'],['Gemelos sostenidos arriba (isométrico)','pc','30s']],
   mob:[['Gato-camello','pc','10'],['90/90 de cadera','pc','8 por lado'],["World's greatest stretch",'pc','5 por lado'],['Movilidad de tobillo (rodilla a pared)','pc','10 por lado'],['Apertura torácica en cuadrupedia','pc','8 por lado'],['Sentadilla profunda sostenida','pc','45s'],['Estiramiento de flexor de cadera','pc','45s por lado'],['Dislocaciones de hombro con banda','banda','12'],['Rotaciones de cadera (CARs)','pc','5 por lado'],['Cossack squat','pc','8 por lado'],['Puente de glúteo con pausa','pc','10'],['Colgarse de la barra','pc','30s']],
   cond:[['Burpees','pc'],['Mountain climbers','pc'],['Saltos a la comba','pc'],['Sprints','pc'],['Jumping jacks','pc'],['Remo ergómetro','maq'],['Assault bike','maq'],['Cinta inclinada','maq'],['Thrusters con mancuernas','manc'],['Swing con kettlebell (cardio)','kb']],
+  // ejercicios de las rutinas Híbridas (el generador no los elige)
+  hyb:[['L-sit','pc','15s'],['Gateo del oso','pc','30s'],['Peso muerto con barra hexagonal','barra','5'],['Levantada turca','kb','3 por lado'],['Gateo con alcance (inchworm)','pc','6'],['Cargada colgante','barra','3'],['Salto con giro de 90°','pc','4 por lado'],['Flexiones arqueras','pc','6 por lado'],['Skin the cat','pc','3'],['Press landmine con rotación','barra','8 por lado'],['Salto lateral a una pierna','pc','5 por lado'],['Lanzamiento lateral de balón medicinal','med','5 por lado'],['Progresión de pino contra la pared','pc','20s'],['Molino con kettlebell','kb','5 por lado'],['Estiramiento de pecho en pared','pc','45s por lado'],['Estiramiento de hombros','pc','45s por lado'],['Estiramiento de isquios','pc','45s por lado'],['Estiramiento de aductores','pc','45s'],['Estiramiento de dorsal','pc','45s por lado'],['Estiramiento de antebrazos','pc','45s'],['Estiramiento de glúteo','pc','45s por lado']],
   fwarm:[['Trote suave','pc','5 min'],['Rodillas arriba (skipping)','pc','20 m'],['Talones al glúteo','pc','20 m'],['Desplazamientos laterales','pc','20 m'],['Abrir y cerrar cadera caminando','pc','20 m'],['Zancadas con rotación','pc','6 por lado'],['Toques y conducción suave con balón','balon','3 min']],
   ftec:[['Conducción en slalom entre conos','conos','6'],['Pases contra pared (ambos pies)','balon','2 min'],['Control orientado y pase','balon','2 min'],['Toques / dominadas de balón','balon','3 min'],['Tiro a portería','balon','8'],['Regate y cambio de dirección con balón','conos','6'],['Centros y remates','balon','8']],
   fvel:[['Sprints de 20 m','pc','4'],['Sprints de 10 m desde parado','pc','5'],['Cambios de dirección 5-10-5','conos','4'],['Pies rápidos (escalera o líneas)','conos','20s'],['Saltos laterales','pc','20s'],['Sprint con balón 20 m','balon','4']],
@@ -807,10 +811,62 @@ function pickList(){
 function doPick(id){ const f = pick.onPick; closeModal(); f(id); }
 
 /* ---------- RUTINAS ---------- */
+/* ---------- rutinas híbridas listas para cargar (≈75 min) ---------- */
+// por bloque: [ejercicio, series, repeticiones, descanso (s)]
+const HYB = [
+ ['a','Híbrido A · Empuje',{
+  warm:[["World's greatest stretch",2,'5 por lado'],['Gato-camello',2,'10'],['Apertura torácica en cuadrupedia',2,'8 por lado']],
+  pow:[['Lanzamiento rotacional de balón medicinal',3,'5 por lado',90],['Flexiones pliométricas (despegue de manos)',3,'5',90]],
+  str:[['Fondos en paralelas',4,'8',90],['Flexiones pike',3,'8',90],['L-sit',3,'15s',60],['Sentadilla frontal',4,'6',120],['Rotación con landmine (giro de tronco)',3,'8 por lado',60]],
+  circ:['Swing con kettlebell (cardio)','Burpees','Gateo del oso'],
+  abs:[['Dead bug','10 por lado'],['Plancha lateral','30s por lado']],
+  cool:['Estiramiento de pecho en pared','Estiramiento de hombros','Estiramiento de flexor de cadera']}],
+ ['b','Híbrido B · Piernas',{
+  warm:[['90/90 de cadera',2,'8 por lado'],['Movilidad de tobillo (rodilla a pared)',2,'10 por lado'],['Cossack squat',2,'8 por lado']],
+  pow:[['Salto al cajón',3,'5',90],['Saltos laterales (skater)',3,'6 por lado',90]],
+  str:[['Sentadilla pistol (asistida)',3,'6 por lado',90],['Curl nórdico',3,'5',90],['Peso muerto con barra hexagonal',4,'5',150],['Pallof press',3,'10 por lado',60]],
+  circ:['Paseo del granjero','Saltos a la comba','Mountain climbers'],
+  abs:[['Hollow hold','30s'],['Bird dog','10 por lado']],
+  cool:['Estiramiento de isquios','Estiramiento de flexor de cadera','Estiramiento de aductores']}],
+ ['c','Híbrido C · Tirón',{
+  warm:[['Dislocaciones de hombro con banda',2,'12'],['Colgarse de la barra',2,'30s'],['Apertura torácica en cuadrupedia',2,'8 por lado']],
+  pow:[['Slam de balón medicinal',3,'6',90],['Salto en largo (broad jump)',3,'4',90]],
+  str:[['Dominadas',4,'6',120],['Remo invertido (australiano)',3,'10',90],['Elevación de piernas colgado',3,'8',60],['Remo con mancuerna a una mano',3,'8 por lado',90],['Leñador en polea',3,'10 por lado',60],['Levantada turca',3,'3 por lado',90]],
+  circ:['Remo ergómetro','Thrusters con mancuernas','Plancha con toque de hombro'],
+  abs:[['Rueda abdominal','8-10'],['Plancha lateral','30s por lado']],
+  cool:['Estiramiento de dorsal','Estiramiento de antebrazos','Estiramiento de glúteo']}],
+ ['d','Híbrido D · Cuerpo completo',{
+  warm:[['Gateo con alcance (inchworm)',2,'6'],['90/90 de cadera',2,'8 por lado'],['Apertura torácica en cuadrupedia',2,'8 por lado']],
+  pow:[['Cargada colgante',4,'3',120],['Salto con giro de 90°',3,'4 por lado',90]],
+  str:[['Dominadas supinas (chin-up)',3,'8',90],['Flexiones arqueras',3,'6 por lado',90],['Skin the cat',3,'3',90],['Thrusters con mancuernas',3,'8',90],['Press landmine con rotación',3,'8 por lado',90]],
+  circ:['Assault bike','Swing con kettlebell (cardio)','Jumping jacks'],
+  abs:[['Dead bug','10 por lado'],['V-ups','10']],
+  cool:['Estiramiento de pecho en pared','Estiramiento de dorsal','Estiramiento de flexor de cadera']}],
+ ['e','Híbrido E · Lateral y control',{
+  warm:[['Cossack squat',2,'8 por lado'],['Movilidad de tobillo (rodilla a pared)',2,'10 por lado'],['90/90 de cadera',2,'8 por lado']],
+  pow:[['Salto lateral a una pierna',3,'5 por lado',90],['Lanzamiento lateral de balón medicinal',3,'5 por lado',90]],
+  str:[['Plancha Copenhague',3,'20s por lado',60],['Remo invertido (australiano)',3,'10',90],['Progresión de pino contra la pared',4,'20s',60],['Zancada lateral',3,'8 por lado',90],['Molino con kettlebell',3,'5 por lado',60],['Pallof press',3,'10 por lado',60]],
+  circ:['Sprints','Gateo del oso','Paseo de maleta (una mano)'],
+  abs:[['Hollow hold','30s'],['Crunch en polea','12']],
+  cool:['Estiramiento de aductores','Estiramiento de glúteo','Estiramiento de hombros']}]
+];
+function hybRoutine([k, name, bl]){
+  const items = BORD.flatMap(b => (bl[b] || []).map(row => {
+    const [n, a, reps, rest] = [].concat(row), x = EX.find(e => e.n === n);
+    if (b === 'circ') return {exId:x.id, sets:2, reps:'30s', rest:15, b};
+    if (b === 'abs') return {exId:x.id, sets:2, reps:a, rest:30, b};
+    if (b === 'cool') return {exId:x.id, sets:1, reps:'45s', rest:0, b};
+    return {exId:x.id, sets:a, reps, rest:rest ?? 15, b};
+  }));
+  return {id:'hib-' + k, name, type:'gym', items, circ:{rounds:2, work:30, rest:15, restR:45}, bo:BORD.slice()};
+}
+const hybMissing = () => HYB.filter(h => !S.routines.some(r => r.id === 'hib-' + h[0]));
+function addHyb(){ const m = hybMissing(); S.routines.push(...m.map(hybRoutine)); save(); render(); toast('✅ ' + m.length + ' rutinas híbridas agregadas al final de la lista'); }
 function vRut(){
   return `<div class="row2"><button class="btn" onclick="newRoutine()">+ Nueva rutina</button><button class="btn ghost" onclick="openGen()">⚡ Generar</button></div>
     <div class="row2" style="margin:8px 0"><button class="btn ghost" onclick="go('plan')">📅 Plan semanal</button><button class="btn ghost" onclick="openProg()">📆 Programación</button></div>
-    <button class="btn ghost full" onclick="pasteLink()">📥 Pegar enlace de una rutina</button>` +
+    <button class="btn ghost full" onclick="pasteLink()">📥 Pegar enlace de una rutina</button>
+    ${hybMissing().length ? `<button class="btn full" style="margin-top:8px" onclick="addHyb()">➕ Agregar rutinas Híbridas (${hybMissing().length})</button>` : ''}` +
     (S.routines.map(r => `<section class="card"><b>${(TYPES[r.type]||TYPES.otro).i} ${esc(r.name)}</b>
       <div class="muted">${r.items.length} ejercicios · ~${Math.round(estMin(r.items, r.circ))} min${multiBlock(r.items) ? ' · ' + blkSum(r) : ''}</div>
       <div class="muted">${r.items.slice(0, 4).map(i => esc(exById(i.exId).n)).join(', ')}${r.items.length > 4 ? '…' : ''}</div>
