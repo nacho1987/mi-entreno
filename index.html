@@ -1007,6 +1007,7 @@ const GEN = {
   tiron: ['Tirón (espalda y bíceps)',           ['tv1','th1','th2','lat:rear3','bi3','bi3','th:iso3'], null, 1],
   futbol:['Fútbol en el parque', ['fwarm','fwarm','fwarm','ftec','ftec','ftec','fvel','fvel','fres','fprev:ham','fprev:add'], ['fwarm','fwarm','ftec','ftec','fvel','fprev:ham'], 1],
   prefut:['Fuerza para fútbol', ['sq1','hi1','un2','gl2','fprev:ham','fprev:add','calf3','sq:iso3','core:lat'], ['sq1','hi1','un2','fprev:ham','calf3','sq:iso3'], 1],
+  hyb:   ['Híbrido',            [], null, 1],                       // se arma con HYBGEN
   cali:  ['Calistenia',         ['tv1','eh1','sq1','th1','un2','core:ext'], ['tv1','eh1','sq1','th1','un2'], 1],
   core:  ['Core',               ['core:ext','core:rot','core:lat','core:flex','core:ext','core:rot'], ['core:ext','core:rot','core:lat'], 2],
   hiit:  ['Circuito HIIT',      ['cond','sq2','eh2','cond','core:ext','cond'], ['cond','cond','cond','core:ext'], 3],
@@ -1014,7 +1015,19 @@ const GEN = {
   mob:   ['Movilidad',          ['mob','mob','mob','mob','mob','mob','mob','mob'], ['mob','mob','mob','mob','mob'], 0],
   plio:  ['Pliometría',         ['plio:v','plio:h','plio:u','plio:t','plio:a'], ['plio:v','plio:h','plio:u'], 0.5]
 };
-const STRF = ['full','torso','pierna','empuje','tiron','prefut','cali'];              // enfoques de fuerza (llevan objetivo y RPE)
+const STRF = ['full','torso','pierna','empuje','tiron','prefut','cali','hyb'];              // enfoques de fuerza (llevan objetivo y RPE)
+// ranuras del enfoque híbrido: opciones por tipo de trabajo [prioridad al recortar, ejercicios]
+const HYBGEN = {
+  pow:   [1, ['Cargada colgante','Slam de balón medicinal','Lanzamiento rotacional de balón medicinal','Lanzamiento lateral de balón medicinal','Salto al cajón','Salto en largo (broad jump)','Saltos laterales (skater)','Salto con giro de 90°','Flexiones pliométricas (despegue de manos)']],
+  push:  [2, ['Fondos en paralelas','Flexiones pike','Flexiones arqueras','Flexiones con rotación (T)','Flexiones con pies elevados','Flexiones','L-sit']],
+  pull:  [1, ['Dominadas','Dominadas supinas (chin-up)','Dominadas asistidas en máquina','Remo invertido (australiano)','Remo invertido con pies elevados','Skin the cat']],
+  legs:  [2, ['Sentadilla pistol (asistida)','Sentadilla búlgara','Curl nórdico','Zancada lateral','Puente de isquios a una pierna','Puente de glúteo a una pierna']],
+  lower: [1, ['Sentadilla frontal','Peso muerto con barra hexagonal','Peso muerto rumano con mancuernas','Thrusters con mancuernas','Sentadilla goblet con kettlebell']],
+  upper: [2, ['Press de hombro a una mano con landmine','Remo con mancuerna a una mano','Remo renegado','Press con kettlebell','Remo a una mano con landmine']],
+  rot:   [1, ['Rotación con landmine (giro de tronco)','Leñador en polea','Press landmine con rotación','Zancada con rotación y balón medicinal','Levantada turca','Molino con kettlebell','Russian twist con balón medicinal']],
+  anti:  [2, ['Pallof press','Pallof press con banda','Pallof press con paso lateral','Paseo de maleta (una mano)','Plancha con toque de hombro']]
+};
+const HYBADV = {2:['Skin the cat'], 1:['Skin the cat','Cargada colgante','Levantada turca','Molino con kettlebell','Flexiones arqueras','Dominadas','Dominadas supinas (chin-up)','Sentadilla pistol (asistida)','Curl nórdico']};   // fuera según tu nivel
 const STRP = ['eh','ev','th','tv','sq','hi','un','gl','lat','bi','tri','calf'];       // patrones que se prescriben según el objetivo
 // Prescripción por objetivo y nivel de exigencia del ejercicio: [series, repeticiones, descanso (s), RPE]
 const GOAL = {
@@ -1029,7 +1042,8 @@ var gen = {fs:['full'], eq:Object.keys(EQ), min:0, ss:false, wu:true, pw:false, 
 // rutina corta desde el aviso de huecos: sus ajustes no se quedan fijos para la próxima vez
 function gapGen(f){ openGen(); gen.restore = {fs:gen.fs.slice(), min:gen.min}; gen.fs = [f]; gen.min = 30; genBody(); }
 function openGen(){ if (gen.restore) { Object.assign(gen, gen.restore); delete gen.restore; } gen.eq = Object.keys(EQ).filter(hasEq); modal(`<h3>⚡ Generar rutina</h3><div id="gbody"></div>`); genBody(); }
-function togFocus(k){ togArr(gen.fs, k); if (k === 'prefut' && gen.fs.includes(k)) gen.goal = 'pf'; genBody(); }
+function togFocus(k){ togArr(gen.fs, k); if (k === 'hyb' && gen.fs.includes(k)) gen.wu = gen.pw = gen.fin = gen.abs = gen.cool = true;   // estructura híbrida completa (se puede quitar)
+  if (k === 'prefut' && gen.fs.includes(k)) gen.goal = 'pf'; genBody(); }
 function genBody(){
   $('#gbody').innerHTML = `<label>Enfoque (puedes elegir varios para combinarlos)</label><div class="chips">${Object.entries(GEN).map(([k, [n]]) =>
       `<button class="chip ${gen.fs.includes(k) ? 'on' : ''}" onclick="togFocus('${k}')">${n}</button>`).join('')}</div>
@@ -1105,14 +1119,32 @@ function doGen(){
   };
   const lowF = fs.some(f => ['pierna','prefut','full','plio','futbol'].includes(f)), upF = fs.some(f => ['torso','empuje','tiron','full','cali'].includes(f));
   const strF = fs.some(f => STRF.includes(f));
+  // ranura híbrida: un ejercicio al azar de la lista, con tu equipo y nivel
+  const addHy = (slot, extra = {}) => {
+    const [q, names] = HYBGEN[slot], no = HYBADV[lvl] || [];
+    const c = names.filter(n => !no.includes(n)).map(n => EX.find(x => x.n === n)).filter(x => x && !used.has(x.id) && !S.gym.ban.includes(x.id) && baseEq.includes(x.e));
+    if (!c.length) return;
+    const x = c[Math.floor(Math.random() * c.length)]; used.add(x.id);
+    const cal = ['push','pull','legs'].includes(slot);
+    let d = prescribe(x, slot === 'lower' ? 1 : 2, cal ? 'cali' : 'hyb');
+    if (x.p === 'cond') d = {sets:3, reps:'8', rest:90};   // thrusters como fuerza, por repeticiones
+    if (/lado/.test(x.r || '') && !/lado/.test(d.reps)) d.reps += ' por lado';
+    if (slot === 'pow') d = {sets:lvl === 1 ? 2 : 3, reps:x.r || '5', rest:90};
+    else if (!STRP.includes(x.p) && x.p !== 'cond') d = {sets:lvl === 1 ? 2 : 3, reps:x.r || d.reps, rest:x.p === 'core' || slot === 'rot' ? 60 : 90};
+    items.push({exId:x.id, ...d, b:slot === 'pow' ? 'pow' : 'str', ...(slot === 'pow' ? {fin:'p'} : {q}), ...extra});
+  };
   // 1) calentamiento dinámico de la zona que vas a trabajar (la estática queda para el final)
   if (gen.wu && !has('mob') && !has('flow') && !has('futbol')) (lowF && !upF ? ['mob:low','mob:low','mob:all'] : upF && !lowF ? ['mob:up','mob:up','mob:all'] : ['mob:low','mob:up','mob:all'])
     .forEach(t => add(t, wuEq, 'wu', {sets:1, rest:0, b:'warm', fin:'w'}));
   // 2) potencia / saltos: antes de la fuerza y con el cuerpo fresco (el objetivo «Potencia» lo añade solo)
-  if (!has('plio') && !has('hiit') && (gen.pw || (['pot','pf'].includes(goal) && strF)))
+  if (has('hyb') && !has('plio') && !has('hiit') && (gen.pw || ['pot','pf'].includes(goal))) ['pow','pow'].forEach(t => addHy(t));
+  else if (!has('plio') && !has('hiit') && (gen.pw || (['pot','pf'].includes(goal) && strF)))
     (lowF ? ['plio:v','plio:h'] : ['plio:t','plio:t']).forEach(t => add(t, baseEq, 'pw', {sets:lvl === 1 ? 2 : 3, b:'pow', fin:'p'}));
   // 3) parte principal
   fs.forEach(f => {
+    // híbrido: calistenia + pesas + rotación; combinado con otro enfoque, versión corta
+    if (f === 'hyb') return (combo ? [lowF && !upF ? 'push' : upF && !lowF ? 'legs' : 'pull', upF && !lowF ? 'lower' : 'upper', 'rot','anti']
+      : ['push','pull','legs','lower','upper','rot','anti']).forEach(t => addHy(t));
     const toks = ((combo && GEN[f][2]) || GEN[f][1]).slice();
     while (lvl === 1 && toks.length > 7) {   // principiante: menos ejercicios; se quitan primero los accesorios
       let i = toks.map(tierTok).lastIndexOf(3); if (i < 0) i = toks.map(tierTok).lastIndexOf(2); if (i < 0) break; toks.splice(i, 1);
@@ -1222,7 +1254,7 @@ function fitTime(items, minutes, circ){
     if (items.length > 3) {
       let idx = -1, worst = -1;
       const mobs = items.filter(it => exById(it.exId).p === 'mob').length, warms = items.filter(it => it.fin === 'w').length;
-      items.forEach((it, k) => { if (it.fin === 'f' || it.fin === 'a' || it.fin === 'c') return; const p = exById(it.exId).p, q = it.fin ? {f:6, c:5, p:(['pot','pf'].includes(gen.goal) ? .5 : 3.5), w:warms > 2 ? 4.5 : 1.5}[it.fin] : p === 'mob' && mobs > 2 ? 4 : (it.q || pr(p)); if (q >= worst) { worst = q; idx = k; } });
+      items.forEach((it, k) => { if (it.fin === 'f' || it.fin === 'a' || it.fin === 'c') return; const p = exById(it.exId).p, q = it.fin ? {f:6, c:5, p:(['pot','pf'].includes(gen.goal) || gen.fs.includes('hyb') ? .5 : 3.5), w:warms > 2 ? 4.5 : 1.5}[it.fin] : p === 'mob' && mobs > 2 ? 4 : (it.q || pr(p)); if (q >= worst) { worst = q; idx = k; } });
       if (idx >= 0) { items.splice(idx, 1); continue; }
     }
     if (circ && circ.rounds > 2 && items.some(i => bOf(i) === 'circ')) { circ.rounds--; continue; }
