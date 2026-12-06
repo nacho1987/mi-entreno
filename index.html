@@ -745,7 +745,7 @@ function bumpW(i, dir){
 function addSet(i){ const e = S.active.ex[i], l = e.sets[e.sets.length - 1]; e.sets.push({w:l ? l.w : '', r:'', d:false}); save(); render(); }
 function swapEx(i){
   const e = S.active.ex[i], x = exById(e.exId);
-  openPicker({title:'Alternativas a ' + x.n, pattern:x.p, exclude:x.id, blocked:S.active.blocked, onPick:id => {
+  openPicker({title:'Alternativas a ' + x.n, pattern:x.p, exclude:x.id, similar:x.id, blocked:S.active.blocked, onPick:id => {
     if (!e.from) e.from = e.exId;
     if (e.from === id) delete e.from;
     e.exId = id; e.sets.forEach(s => { if (!s.d) s.w = ''; });
@@ -835,12 +835,31 @@ function saveQuick(){
 /* ---------- SELECTOR DE EJERCICIOS ---------- */
 const patOpts = sel => Object.entries(PAT).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('');
 function openPicker(o){
-  pick = {q:'', pat:o.pattern || '', blocked:tmpBlocked, all:false, ...o};
+  pick = {q:'', pat:o.pattern || '', blocked:tmpBlocked, all:false, full:false, ...o};
   modal(`<h3>${esc(o.title)}</h3>
     <input class="inp" placeholder="Buscar ejercicio..." oninput="pick.q=this.value;pickList()">
     <select class="inp" style="margin-top:8px" onchange="pick.pat=this.value;pickList()"><option value="">Todos los grupos</option>${patOpts(pick.pat)}</select>
     <div class="chips" id="pchips"></div><div id="plist" class="plist"></div>`);
   pickList();
+}
+// alternativas lógicas: las más parecidas al ejercicio original (misma función, exigencia y estilo), con sus vecinos de la escalera de dificultad
+function similarTo(id, bl){
+  const x = exById(id), lad = ladderOf(id), at = lad ? lad.indexOf(id) : -1;
+  const words = n => new Set(norm(n).replace(/[^a-z ]/g, ' ').split(' ').filter(w => w.length > 3 && !['con','para','una','pierna','mano','por','lado','sobre'].includes(w)));
+  const wx = words(x.n), uni = n => /una (mano|pierna)|por lado/.test(norm(n));
+  return allEx().filter(y => y.id !== id && y.p === x.p && okEx(y) && !bl.includes(y.e)).map(y => {
+    const k = lad ? lad.indexOf(y.id) : -1; let sc = 0, tag = '';
+    const d = Math.abs(k - at);
+    if (k >= 0 && at >= 0 && d <= 2) { sc += d === 1 ? 14 : 8; tag = k < at ? '⬇ más fácil' : '⬆ más difícil'; }   // vecinos de la escalera (hasta 2 escalones)
+    else if (y.v) return null;                       // las variantes avanzadas solo salen como vecinas de la escalera
+    if ((subOf(y) === 'iso') !== (subOf(x) === 'iso')) return null;   // un isométrico no reemplaza a uno dinámico (ni al revés)
+    if (subOf(x) && subOf(y) === subOf(x)) sc += 4;
+    sc += tierOf(y) === tierOf(x) ? 5 : Math.abs(tierOf(y) - tierOf(x)) === 1 ? 1 : -3;
+    if (lvlOf(y) === lvlOf(x)) sc += 2;
+    if (uni(y.n) === uni(x.n)) sc += 2;
+    const wy = words(y.n), inter = [...wy].filter(w => wx.has(w)).length; sc += inter ? 3 + 3 * inter / Math.max(wx.size, wy.size) : 0;
+    return {y, sc, tag};
+  }).filter(r => r && r.sc >= 6).sort((a, b) => b.sc - a.sc || a.y.n.localeCompare(b.y.n)).slice(0, 8);
 }
 function pickList(){
   const bl = pick.blocked, q = norm(pick.q);
@@ -849,6 +868,15 @@ function pickList(){
   const all = allEx().filter(x => (!pick.pat || x.p === pick.pat) && x.id !== pick.exclude && (!q || norm(x.n).includes(q)));
   const l = pick.all || q ? all : all.filter(okEx), hidden = all.length - l.length;
   l.sort((a, b) => !okEx(a) - !okEx(b) || bl.includes(a.e) - bl.includes(b.e) || a.n.localeCompare(b.n));
+  const item = (x, tag) => `<button class="pitem ${bl.includes(x.e) ? 'dim' : ''}" onclick="doPick('${x.id}')"><span>${esc(x.n)}</span><small>${tag ? tag + ' · ' : ''}${EQ[x.e]}${pick.pat ? '' : ' · ' + PAT[x.p].split(' /')[0]}</small></button>`;
+  const sim = pick.similar && !q && pick.pat === exById(pick.similar).p ? similarTo(pick.similar, bl) : null;
+  if (sim) {   // primero, las pocas opciones realmente parecidas; el resto del grupo, a un toque
+    const ids = new Set(sim.map(r => r.y.id)), rest = l.filter(x => !ids.has(x.id));
+    $('#plist').innerHTML = `<p class="muted" style="margin:6px 0"><b>⭐ Más parecidos</b></p>` + (sim.map(r => item(r.y, r.tag)).join('') || '<p class="muted">No hay alternativas muy parecidas con tu equipo.</p>')
+      + (pick.full ? `<p class="muted" style="margin:10px 0 6px"><b>Todo el grupo</b> · <a class="link" style="cursor:pointer" onclick="pick.full=false;pickList()">ocultar</a></p>` + rest.map(x => item(x)).join('') + (hidden ? `<p class="muted" style="margin:6px 0">${hidden} ocultos por «Mi gimnasio» · <a class="link" style="cursor:pointer" onclick="pick.all=true;pickList()">mostrar todos</a></p>` : '')
+        : `<button class="btn ghost full" style="margin-top:10px" onclick="pick.full=true;pickList()">Ver todos los del grupo (${rest.length}) ▾</button>`);
+    return;
+  }
   $('#plist').innerHTML = (hidden ? `<p class="muted" style="margin:6px 0">${hidden} ocultos por «Mi gimnasio» · <a class="link" style="cursor:pointer" onclick="pick.all=true;pickList()">mostrar todos</a></p>` : '') + l.map(x => `<button class="pitem ${bl.includes(x.e) ? 'dim' : ''}" onclick="doPick('${x.id}')"><span>${esc(x.n)}</span><small>${EQ[x.e]}${pick.pat ? '' : ' · ' + PAT[x.p].split(' /')[0]}</small></button>`).join('') || '<p class="muted">Nada encontrado.</p>';
 }
 function doPick(id){ const f = pick.onPick; closeModal(); f(id); }
@@ -986,7 +1014,7 @@ function edAdd(b){
     draft.items.push(it); render();
   }});
 }
-function edSwap(i){ const x = exById(draft.items[i].exId); openPicker({title:'Alternativas a ' + x.n, pattern:x.p, exclude:x.id, onPick:id => { draft.items[i].exId = id; render(); }}); }
+function edSwap(i){ const x = exById(draft.items[i].exId); openPicker({title:'Alternativas a ' + x.n, pattern:x.p, exclude:x.id, similar:x.id, onPick:id => { draft.items[i].exId = id; render(); }}); }
 function saveDraft(start){
   if (!draft.items.length) return alert('Añade al menos un ejercicio.');
   const r = clone(draft); delete r.gen; delete r.warn; sortBlocks(r.items, r.bo || BORD);
