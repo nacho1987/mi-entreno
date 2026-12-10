@@ -269,6 +269,14 @@ const RAW = {
   plio:[['Salto vertical (CMJ)','pc','5'],['Salto en largo (broad jump)','pc','5'],['Salto al cajón','cajon','5'],['Salto en profundidad (drop jump)','cajon','4'],['Saltos de vallas o conos','conos','6'],['Sentadilla con salto','pc','6'],['Zancada con salto alternada','pc','6 por lado'],['Salto a una pierna','pc','5 por lado'],['Saltos laterales (skater)','pc','8 por lado'],['Saltos tuck (rodillas al pecho)','pc','6'],['Pogo jumps (saltos cortos de tobillo)','pc','20'],['Bounding (zancadas largas)','pc','20 m'],['Flexiones pliométricas (despegue de manos)','pc','6'],['Slam de balón medicinal','med','8'],['Lanzamiento rotacional de balón medicinal','med','6 por lado'],['Lanzamiento de balón medicinal sobre la cabeza','med','6'],['Giro explosivo con landmine','barra','5 por lado'],['Step-up explosivo (rodilla arriba)','pc','6 por lado'],['Pase de pecho con balón medicinal','med','8']]
 };
 const EX = Object.entries(RAW).flatMap(([p, l]) => l.map(([n, e, r]) => r ? {id:slug(n), n, p, e, r} : {id:slug(n), n, p, e}));
+// los ejercicios híbridos van a su grupo real (así las alternativas, el balance y la programación los entienden);
+// v = solo en las rutinas híbridas y las progresiones, el generador normal no los elige
+[['L-sit','core',1],['Gateo del oso','cond'],['Peso muerto con barra hexagonal','hi'],['Levantada turca','core',1],['Gateo con alcance (inchworm)','mob'],
+ ['Cargada colgante','plio',1],['Salto con giro de 90°','plio'],['Flexiones arqueras','eh',1],['Skin the cat','tv',1],['Press landmine con rotación','ev'],
+ ['Salto lateral a una pierna','plio'],['Lanzamiento lateral de balón medicinal','plio'],['Progresión de pino contra la pared','ev',1],['Molino con kettlebell','core',1],
+ ['Estiramiento de pecho en pared','mob'],['Estiramiento de hombros','mob'],['Estiramiento de isquios','mob'],['Estiramiento de aductores','mob'],
+ ['Estiramiento de dorsal','mob'],['Estiramiento de antebrazos','mob'],['Estiramiento de glúteo','mob']
+].forEach(([n, p, v]) => { const x = EX.find(e => e.n === n); if (x) { x.p = p; if (v) x.v = true; } });
 // variantes que solo se usan en las progresiones (v: el generador no las elige)
 EX.push(...[['Puente de glúteo a una pierna','gl','pc','8-12 por lado'],['Puente de glúteo a una pierna con pausa','gl','pc','8 por lado'],['Puente de glúteo con pies en balón de estabilidad','gl','pc','8-12'],['Puente a una pierna con pie en balón de estabilidad','gl','pc','6-10 por lado'],['Hip thrust a una pierna','gl','pc','8-12 por lado'],
   ['Flexiones inclinadas (manos elevadas)','eh','pc','10-15'],['Flexiones pseudo planche','eh','pc','5-8'],['Flexiones a una mano con pies separados','eh','pc','3-5 por lado'],['Flexiones a una mano','eh','pc','1-3 por lado'],['Flexiones con aplauso','eh','pc','4-6'],['Flexiones en pino contra la pared (completas)','ev','pc','3-6'],['Flexiones sobre balones medicinales (inestables)','eh','med','6-10'],['Flexiones con rotación (T)','eh','pc','6-10 por lado'],['Flexiones pike con pies elevados','ev','pc'],['Dominadas con lastre','tv','pc','4-6'],['Remo invertido con pies elevados','th','pc'],['Remo invertido arquero','th','pc','6 por lado'],['Remo renegado','th','manc','8 por lado'],['Fondos con lastre','eh','pc','4-8'],
@@ -332,11 +340,11 @@ const defs = x => ({...defaultsFor(x.p), ...(x.r ? {reps:x.r} : {})});
 
 /* ---------- criterio de entrenador: qué papel juega cada ejercicio ---------- */
 // Nivel de exigencia: 1 = principal (compuesto pesado, va primero) · 2 = secundario · 3 = aislamiento / accesorio
-const T1N = ['Press banca con barra','Press banca con mancuernas','Press inclinado con mancuernas','Press inclinado con barra','Press militar con barra','Press de hombro con mancuernas','Remo con barra','Remo T / landmine','Remo con mancuerna a una mano','Remo con pecho apoyado (mancuernas)','Dominadas','Dominadas supinas (chin-up)','Jalón al pecho','Sentadilla con barra','Sentadilla frontal','Prensa de piernas','Hack squat','Peso muerto','Peso muerto rumano','Peso muerto rumano con mancuernas'];
+const T1N = ['Peso muerto con barra hexagonal','Press banca con barra','Press banca con mancuernas','Press inclinado con mancuernas','Press inclinado con barra','Press militar con barra','Press de hombro con mancuernas','Remo con barra','Remo T / landmine','Remo con mancuerna a una mano','Remo con pecho apoyado (mancuernas)','Dominadas','Dominadas supinas (chin-up)','Jalón al pecho','Sentadilla con barra','Sentadilla frontal','Prensa de piernas','Hack squat','Peso muerto','Peso muerto rumano','Peso muerto rumano con mancuernas'];
 const T3N = ['Pec deck / contractor','Cruce de poleas','Aperturas con mancuernas','Pullover en polea alta','Pullover con mancuerna','Jalón a una mano','Extensión de cuádriceps','Sentadilla sissy','Curl femoral tumbado','Curl femoral sentado','Abducción en máquina','Abducción con banda','Patada de glúteo en polea','Puente de glúteo'];
 // Dificultad técnica: 1 = guiado / fácil de aprender · 3 = técnico o exigente (el resto es 2)
 const L1N = ['Caminata en línea (talón-punta)','Wall slides (deslizamientos en pared)','Rotación torácica abierta (open book)','Paseo con balón medicinal abrazado','Sostén de mancuernas (agarre)','Pase de pecho con balón medicinal','Subir escaleras rápido','Sentadilla goblet','Sentadilla goblet con kettlebell','Prensa de piernas','Press de pecho en máquina','Press de hombro en máquina','Remo en máquina','Remo en polea baja','Jalón al pecho','Dominadas asistidas en máquina','Peso muerto rumano con mancuernas','Hip thrust con mancuerna','Hip thrust en máquina','Puente de glúteo','Zancadas con mancuernas','Step-up al banco','Plancha','Dead bug','Bird dog','Pallof press','Pallof press con banda','Press banca con mancuernas','Press de hombro con mancuernas','Remo con pecho apoyado (mancuernas)','Remo con mancuerna a una mano','Flexiones con banda','Sentadilla con peso corporal','Press banca en Smith','Sentadilla en Smith','Curl femoral sentado','Curl femoral tumbado','Remo con banda','Jalón con banda','Puente de isquios a una pierna','Salto vertical (CMJ)','Slam de balón medicinal','Lanzamiento de balón medicinal sobre la cabeza','Pogo jumps (saltos cortos de tobillo)'];
-const L3N = ['Flexiones pseudo planche','Flexiones a una mano con pies separados','Flexiones a una mano','Flexiones con aplauso','Flexiones en pino contra la pared (completas)','Flexiones arqueras','Flexiones hindúes (hindu push-up)','Flexiones con mochila o chaleco lastrado','Equilibrio a una pierna con ojos cerrados','Paseo con kettlebell por encima de la cabeza','Underswitch','Escorpión (scorpion reach)','Patada lateral (side kick through)','Sentadilla pistol (asistida)','Sentadilla sissy','Curl nórdico','Curl nórdico (prevención isquios)','Buenos días','Flexiones en pino (asistidas)','Dominadas','Dominadas supinas (chin-up)','Fondos en paralelas','Sentadilla frontal','Peso muerto a una pierna','Rueda abdominal','Elevación de piernas colgado','Hollow hold','Salto en profundidad (drop jump)','Bounding (zancadas largas)','Zancada con salto alternada','Salto a una pierna','Flexiones pliométricas (despegue de manos)','Saltos de vallas o conos','Plancha Copenhague','Plancha Copenhague (aductores)'];
+const L3N = ['Cargada colgante','Skin the cat','Levantada turca','Molino con kettlebell','L-sit','Flexiones pseudo planche','Flexiones a una mano con pies separados','Flexiones a una mano','Flexiones con aplauso','Flexiones en pino contra la pared (completas)','Flexiones arqueras','Flexiones hindúes (hindu push-up)','Flexiones con mochila o chaleco lastrado','Equilibrio a una pierna con ojos cerrados','Paseo con kettlebell por encima de la cabeza','Underswitch','Escorpión (scorpion reach)','Patada lateral (side kick through)','Sentadilla pistol (asistida)','Sentadilla sissy','Curl nórdico','Curl nórdico (prevención isquios)','Buenos días','Flexiones en pino (asistidas)','Dominadas','Dominadas supinas (chin-up)','Fondos en paralelas','Sentadilla frontal','Peso muerto a una pierna','Rueda abdominal','Elevación de piernas colgado','Hollow hold','Salto en profundidad (drop jump)','Bounding (zancadas largas)','Zancada con salto alternada','Salto a una pierna','Flexiones pliométricas (despegue de manos)','Saltos de vallas o conos','Plancha Copenhague','Plancha Copenhague (aductores)'];
 // Función dentro del patrón: core (ext = anti-extensión, rot = anti-rotación, lat = anti-flexión lateral / cargas), hombro (side = lateral, rear = posterior),
 // movilidad (low/up/all = calentamiento por zona, cool = estática para el final), saltos (v vertical, h horizontal, u unilateral, a tobillo/rigidez, t lanzamientos)
 const SUBS = {
@@ -353,13 +361,13 @@ const SUBS = {
   rear:['Face pull','Face pull con banda','Pájaros con mancuernas','Pec deck inverso','Y-raise en banco inclinado'],
   low:['90/90 de cadera','Movilidad de tobillo (rodilla a pared)','Rotaciones de cadera (CARs)','Cossack squat','Puente de glúteo con pausa','Caminata en línea (talón-punta)','Equilibrio a una pierna con alcance (estrella)','Equilibrio a una pierna con ojos cerrados'],
   up:['Gato-camello','Apertura torácica en cuadrupedia','Dislocaciones de hombro con banda','Colgado activo (escápulas abajo)','Rotación torácica abierta (open book)','Wall slides (deslizamientos en pared)'],
-  all:["World's greatest stretch",'Sentarse y levantarse del suelo sin manos'],
-  cool:['Sentadilla profunda sostenida','Estiramiento de flexor de cadera','Colgarse de la barra'],
+  all:["World's greatest stretch",'Sentarse y levantarse del suelo sin manos','Gateo con alcance (inchworm)'],
+  cool:['Sentadilla profunda sostenida','Estiramiento de flexor de cadera','Colgarse de la barra','Estiramiento de pecho en pared','Estiramiento de hombros','Estiramiento de isquios','Estiramiento de aductores','Estiramiento de dorsal','Estiramiento de antebrazos','Estiramiento de glúteo'],
   v:['Salto vertical (CMJ)','Salto al cajón','Salto en profundidad (drop jump)','Sentadilla con salto','Saltos tuck (rodillas al pecho)'],
   h:['Salto en largo (broad jump)','Bounding (zancadas largas)','Zancada con salto alternada'],
-  u:['Salto a una pierna','Saltos laterales (skater)','Step-up explosivo (rodilla arriba)'],
+  u:['Salto a una pierna','Saltos laterales (skater)','Step-up explosivo (rodilla arriba)','Salto lateral a una pierna'],
   a:['Pogo jumps (saltos cortos de tobillo)','Saltos de vallas o conos'],
-  t:['Giro explosivo con landmine','Slam de balón medicinal','Lanzamiento rotacional de balón medicinal','Lanzamiento de balón medicinal sobre la cabeza','Flexiones pliométricas (despegue de manos)','Pase de pecho con balón medicinal'],
+  t:['Lanzamiento lateral de balón medicinal','Giro explosivo con landmine','Slam de balón medicinal','Lanzamiento rotacional de balón medicinal','Lanzamiento de balón medicinal sobre la cabeza','Flexiones pliométricas (despegue de manos)','Pase de pecho con balón medicinal'],
   ham:['Curl nórdico (prevención isquios)','Puente de isquios a una pierna'],
   add:['Plancha Copenhague (aductores)'],
   iso:['Sentadilla en pared (wall sit)','Sentadilla española con banda (isométrica)','Sostén de zancada búlgara (isométrico)','Puente de glúteo sostenido','Gemelos sostenidos arriba (isométrico)','Flexión con pausa abajo (isométrica)','Press isométrico contra tope en rack','Remo invertido con sostén (isométrico)','Tirón isométrico contra tope en rack','Sostén de dominada arriba (isométrico)']
@@ -422,7 +430,8 @@ function validData(d){
     && opt(d.plan, day => day === null || arr(day, v => typeof v === 'string'))
     && (!d.body || (obj(d.body) && opt(d.body.log, obj)))
     && (!d.gym || (obj(d.gym) && opt(d.gym.noEq, v => typeof v === 'string') && opt(d.gym.ban, v => typeof v === 'string')))
-    && (!d.active || (obj(d.active) && arr(d.active.ex, done) && opt(d.active.blocked, v => typeof v === 'string')));
+    && (!d.active || (obj(d.active) && arr(d.active.ex, done) && opt(d.active.blocked, v => typeof v === 'string')))
+    && (!d.prog || (obj(d.prog) && ['hyp','str','pow'].includes(d.prog.kind) && [4, 6].includes(d.prog.weeks) && /^\d{4}-\d{2}-\d{2}$/.test(d.prog.start)));
 }
 const parseData = raw => { try { const d = JSON.parse(raw); return validData(d) ? d : null; } catch(e) { return null; } };
 const lsGet = k => { try { return localStorage.getItem(k); } catch(e) { return null; } };
@@ -440,6 +449,7 @@ function fixS(){
   // Mi gimnasio: equipo que NO hay y ejercicios que no quiero que me propongan
   S.gym = Object.assign({noEq:[], ban:[]}, S.gym || {});
   S.gear = Object.assign({bar:20, plates:[25, 20, 15, 10, 5, 2.5, 1.25]}, S.gear || {});   // barra y discos disponibles
+  if (!Array.isArray(S.gear.plates)) S.gear.plates = [25, 20, 15, 10, 5, 2.5, 1.25];
   S.cfg = Object.assign({snd:true, vib:true, voice:false}, S.cfg || {});   // sonido, vibración y voz de los intervalos
   S.notes = S.notes || {};   // notas por ejercicio (ajustes de máquina, agarre...)
 }
@@ -675,10 +685,10 @@ function suggest(e){
 // series de calentamiento para el primer ejercicio pesado de tren superior y de tren inferior
 function warmup(e, i){
   if (S.active.noWarm) return '';
-  const x = exById(e.exId), up = ['eh','ev','th','tv'], low = ['sq','hi'];
-  if (![...up, ...low].includes(x.p) || !['barra','manc','maq','smith','polea','kb'].includes(x.e)) return '';
+  const x = exById(e.exId), up = ['eh','ev','th','tv'], low = ['sq','hi'], load = ['barra','manc','maq','smith','polea','kb'];
+  if (![...up, ...low].includes(x.p) || !load.includes(x.e)) return '';
   const grp = up.includes(x.p) ? up : low;
-  if (S.active.ex.findIndex(o => grp.includes(exById(o.exId).p)) !== i) return '';
+  if (S.active.ex.findIndex(o => { const y = exById(o.exId); return grp.includes(y.p) && load.includes(y.e); }) !== i) return '';
   const sug = suggest(e), last = lastPerf(e.exId);
   const W = sug && sug.w ? sug.w : last ? Math.max(0, ...last.map(z => parseFloat(z.w) || 0)) : 0;
   const step = x.e === 'manc' ? 2 : x.e === 'kb' ? 4 : 2.5, rd = v => Math.round(v / step) * step;
@@ -847,7 +857,7 @@ function similarTo(id, bl){
   const x = exById(id), lad = ladderOf(id), at = lad ? lad.indexOf(id) : -1;
   const words = n => new Set(norm(n).replace(/[^a-z ]/g, ' ').split(' ').filter(w => w.length > 3 && !['con','para','una','pierna','mano','por','lado','sobre'].includes(w)));
   const wx = words(x.n), uni = n => /una (mano|pierna)|por lado/.test(norm(n));
-  return allEx().filter(y => y.id !== id && y.p === x.p && okEx(y) && !bl.includes(y.e)).map(y => {
+  return allEx().filter(y => y.id !== id && (y.p === x.p || (lad && lad.includes(y.id))) && okEx(y) && !bl.includes(y.e)).map(y => {
     const k = lad ? lad.indexOf(y.id) : -1; let sc = 0, tag = '';
     const d = Math.abs(k - at);
     if (k >= 0 && at >= 0 && d <= 2) { sc += d === 1 ? 14 : 8; tag = k < at ? '⬇ más fácil' : '⬆ más difícil'; }   // vecinos de la escalera (hasta 2 escalones)
@@ -1157,7 +1167,7 @@ function doGen(){
   // ranura híbrida: un ejercicio al azar de la lista, con tu equipo y nivel
   const addHy = (slot, extra = {}) => {
     const [q, names] = HYBGEN[slot], no = HYBADV[lvl] || [];
-    const c = names.filter(n => !no.includes(n)).map(n => EX.find(x => x.n === n)).filter(x => x && !used.has(x.id) && !S.gym.ban.includes(x.id) && baseEq.includes(x.e));
+    const c = names.filter(n => !no.includes(n)).map(n => EX.find(x => x.n === n)).filter(x => x && !(lvl === 1 && lvlOf(x) === 3) && !used.has(x.id) && !S.gym.ban.includes(x.id) && baseEq.includes(x.e));
     if (!c.length) return;
     const x = c[Math.floor(Math.random() * c.length)]; used.add(x.id);
     const cal = ['push','pull','legs'].includes(slot);
@@ -1709,7 +1719,7 @@ const PROG = {
 const MAINP = ['eh','ev','th','tv','sq','hi'], ACCP = ['un','gl','lat','bi','tri','calf'];
 // estado de la programación hoy: null si no hay; {on} si estamos dentro del bloque
 function progNow(){
-  const g = S.prog; if (!g || !PROG[g.kind]) return null;
+  const g = S.prog; if (!g || !PROG[g.kind] || !PROG[g.kind][g.weeks]) return null;
   const wk = Math.floor((new Date(ymd() + 'T12:00') - new Date(g.start + 'T12:00')) / (7 * 864e5)) + 1;
   if (wk < 1) return {soon:true, kind:g.kind, weeks:g.weeks};
   if (wk > g.weeks) return {ended:true, kind:g.kind, weeks:g.weeks};
