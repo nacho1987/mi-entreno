@@ -72,6 +72,7 @@ nav button b{display:block;font-size:20px}nav button.on{color:var(--ac)}
 .chart{width:100%;height:auto;display:block}.chart .cl{fill:var(--mu);font-size:10px}.chart .cv{fill:var(--tx);font-size:10px}
 .hb{display:grid;grid-template-columns:72px 1fr 28px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
 .hbt{background:#0f1115;border-radius:6px;height:12px;overflow:hidden}.hbt div{background:var(--ac);height:100%;border-radius:6px}
+.how{padding-left:20px;line-height:1.5}.how li{margin-bottom:4px}
 .tipbox{background:#12261a;border-left:3px solid var(--ac);padding:8px 10px;border-radius:8px;font-size:14px;margin:8px 0}
 a.link{color:var(--ac)}
 .pbar{background:#0f1115;border-radius:8px;height:14px;overflow:hidden;margin:10px 0}.pbar div{height:100%;background:var(--ac);border-radius:8px}.pbar.over div{background:var(--warn)}
@@ -238,6 +239,45 @@ const TIPS = {
   fprev:'Control total, sobre todo en la bajada y al aterrizar. Rodilla alineada con el pie.',
   flow:'Muévete despacio y con control: lo importante es fluir de una posición a la siguiente, respirando. Mantén los hombros activos (lejos de las orejas) y las muñecas calientes; si te duelen, apoya los puños o los antebrazos.',
   plio:'Calienta bien antes. Pocas repeticiones pero explosivas y con técnica perfecta. Aterriza en silencio, con cadera atrás y rodillas alineadas con los pies. Descansa 1–2 min entre series y no los hagas con las piernas cansadas.'
+};
+// Paso a paso por ejercicio, para quien no conoce la técnica: i = posición inicial, p = pasos, o = ojo (error común), f = más fácil
+const HOW = {
+  'Beast: posición base (rodillas flotando)':{i:'En cuatro apoyos: manos debajo de los hombros con los dedos al frente, rodillas y pies al ancho de la cadera, dedos de los pies apoyados.',
+    p:['Despegá las rodillas 2 o 3 cm del piso.','Espalda plana, cuello largo y mirada al suelo.','Empujá el piso y sostené respirando tranquilo.'],
+    o:'Subir la cola o hundir la espalda. La cadera queda baja, a la altura de los hombros.', f:'Sostené 10 segundos, apoyá las rodillas y repetí.'},
+  'Beast: caminata hacia adelante y atrás':{i:'Posición base de beast, con las rodillas apenas despegadas.',
+    p:['Avanzá a la vez la mano de un lado y el pie del lado contrario.','Hacé pasos cortos y alterná.','Después volvé hacia atrás de la misma forma.'],
+    o:'Pasos largos y cadera que se balancea. Imaginá un vaso de agua apoyado en la espalda.', f:'Practicá quieto: levantá apenas mano y pie contrarios, y apoyalos.'},
+  'Beast: alcance con una mano':{i:'Posición base de beast.',
+    p:['Pasá el peso a una mano y a los dos pies.','Despegá la otra mano y extendé el brazo al frente.','Pausá un segundo, apoyá y cambiá de lado.'],
+    o:'Rotar la cadera al levantar la mano. Separar un poco más los pies ayuda.', f:'Apenas despegá la mano del piso, o hacelo con las rodillas apoyadas.'},
+  'Cangrejo: posición base (crab reach)':{i:'Sentado, pies al ancho de la cadera y algo adelantados. Manos atrás al ancho de los hombros, dedos apuntando hacia atrás. Despegá la cola 2 o 3 cm.',
+    p:['Llevá una mano al centro, cerca de la cara.','Apretá glúteos y subí la cadera, apoyado en la otra mano y los pies.','Estirá el brazo libre por encima de la cabeza y mirá la mano de apoyo.','Volvé con control y cambiá de lado.'],
+    o:'Hombros encogidos hacia las orejas. Bajalos y abrí el pecho.', f:'Solo sostené la posición inicial, o subí la cadera sin levantar la mano.'},
+  'Cangrejo: puente con alcance':{i:'Posición de cangrejo, con la cola apenas despegada.',
+    p:['Empujá con los pies y subí la cadera todo lo que puedas.','Girá el pecho sobre la mano de apoyo.','Llevá el otro brazo por al lado de la cabeza, con los dedos hacia el piso.','Primero volvé el brazo, después bajá la cadera. Cambiá de lado.'],
+    o:'Arquear la zona lumbar. La altura sale de apretar los glúteos.', f:'Subí la cadera y alcanzá solo hacia el techo.'},
+  'Simio (ape): sentadilla profunda con manos al suelo':{i:'De pie, pies un poco más abiertos que la cadera y puntas algo hacia afuera.',
+    p:['Bajá a una sentadilla profunda.','Apoyá las manos en el piso delante tuyo.','Con los codos, empujá suave las rodillas hacia afuera y levantá el pecho.','Pausá un segundo y subí.'],
+    o:'Forzar los talones o redondear toda la espalda. Bajá hasta donde controles.', f:'Poné algo bajo los talones o agarrate de un marco para bajar.'},
+  'Simio: transición a beast':{i:'Sentadilla profunda con las manos en el piso.',
+    p:['Apoyá las manos al ancho de los hombros, un poco adelante.','Pasá el peso a las manos.','Llevá los pies atrás con un saltito corto hasta quedar en beast.','Volvé a la sentadilla de la misma forma.'],
+    o:'Aterrizar pesado. Caé suave sobre la punta de los pies.', f:'Llevá un pie por vez, caminando.'},
+  'Escorpión (scorpion reach)':{i:'Desde beast, llevá el cuerpo adelante como en una plancha alta, brazos estirados.',
+    p:['Acercá una rodilla a la muñeca del lado contrario, sin apoyarla.','Hacé un círculo con la pierna hacia afuera y arriba, abriendo la cadera.','Terminá con la rodilla a 90° y la planta apuntando al techo, cabeza entre los brazos.','Deshacé el círculo y volvé. Cambiá de lado.'],
+    o:'Doblar los codos o apurar el movimiento. Empujá el piso todo el tiempo.', f:'Solo llevá la rodilla a la muñeca contraria y volvé.'},
+  'Switch: de cangrejo a beast':{i:'Posición de cangrejo.',
+    p:['Despegá a la vez un pie y la mano contraria.','Rotá hacia el lado del pie que levantaste, pivoteando sobre la otra mano y el otro pie.','Pasá la pierna por debajo del cuerpo, con la rodilla cerca del piso.','Apoyá mano y pie juntos: quedás en beast.'],
+    o:'Levantar mucho la cadera o girar a los tirones. Todo bajo y fluido.', f:'Hacelo en cámara lenta, apoyando la rodilla a mitad del giro.'},
+  'Underswitch':{i:'Posición base de beast.',
+    p:['Despegá a la vez un pie y la mano contraria.','Pasá esa pierna por debajo del cuerpo y rotá.','Frená el giro apoyando el talón del pie que quedó de base.','Apoyá mano y pie juntos en cangrejo. Volvé por el mismo camino.'],
+    o:'Aterrizar primero la mano y después el pie. Buscá que lleguen juntos.', f:'Practicá primero la posición base de beast y la de cangrejo.'},
+  'Paso al frente (front step through)':{i:'Desde beast, con la cadera un poco hacia atrás.',
+    p:['Levantá a la vez la mano y el pie del mismo lado.','Apoyá el pie por fuera de donde estaba la mano, y llevá el codo atrás.','Pasá la otra pierna, estirada, por debajo del cuerpo hacia adelante, sin apoyarla.','Volvé por el mismo camino hasta beast.'],
+    o:'Arrastrar la pierna que pasa. Empujá fuerte con la mano y el pie de apoyo.', f:'Hacé solo el paso (puntos 1 y 2) y volvé.'},
+  'Patada lateral (side kick through)':{i:'Posición base de beast.',
+    p:['Despegá un pie y la mano contraria y empezá a rotar.','Girá sobre el otro pie y bajá ese talón.','Estirá la pierna libre al frente, sin tocar el piso.','Llevá el codo libre atrás y volvé a beast.'],
+    o:'Dejar caer la cadera. Mantenela arriba del piso, entre la mano y el pie de apoyo.', f:'Hacé el giro sin estirar la pierna.'}
 };
 const videoUrl = x => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(x.n + ' técnica ejercicio');
 const EQ = {barra:'Barra', manc:'Mancuernas', maq:'Máquina', polea:'Polea', smith:'Smith', kb:'Kettlebell', banda:'Banda', pc:'Peso corporal', balon:'Balón', conos:'Conos', cajon:'Cajón', med:'Balón medicinal'};
@@ -1471,6 +1511,11 @@ function edStep(i, dir){
   if (bOf(it) !== 'circ') it.reps = stepReps(it.reps, id);
   it.exId = id; render(); toast((dir > 0 ? '⬆ ' : '⬇ ') + exById(id).n);
 }
+function howHtml(n){
+  const h = HOW[n]; if (!h) return '';
+  return `<h2>Cómo se hace</h2><p><b>Posición inicial:</b> ${esc(h.i)}</p><ol class="how">${h.p.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
+    <p>⚠️ <b>Ojo:</b> ${esc(h.o)}</p><p>🟢 <b>Más fácil:</b> ${esc(h.f)}</p>`;
+}
 function exInfo(id){
   const x = exById(id);
   const hist = S.sessions.filter(s => (s.ex || []).some(e => e.exId === id)).slice(-5).reverse();
@@ -1479,6 +1524,7 @@ function exInfo(id){
   const ser = exSeries(id);
   modal(`<h3>${esc(x.n)}</h3><p class="muted">${PAT[x.p]} · ${EQ[x.e]}${x.r ? ' · ' + esc(x.r) : ''}</p>
     ${TIPS[x.p] ? `<div class="tipbox">📖 ${esc(TIPS[x.p])}</div>` : ''}
+    ${howHtml(x.n)}
     <a class="link" href="${videoUrl(x)}" target="_blank" rel="noopener">▶ Ver videos de la técnica en YouTube</a>
     ${ladderOf(id) ? `<h2>Progresión (de fácil a difícil)</h2>${ladderOf(id).map((k, n) => `<div class="stat"><span class="${k === id ? 'last' : ''}" style="cursor:pointer" onclick="exInfo('${k}')">${n + 1}. ${esc(exById(k).n)}${k === id ? ' ◀' : ''}</span></div>`).join('')}` : ''}
     <label>📝 Mi nota (asiento, agarre, qué máquina…)<textarea class="inp" rows="2" placeholder="Ej: asiento en 4, agarre neutro" oninput="setNote('${id}',this.value)">${esc(S.notes[id] || '')}</textarea></label>
