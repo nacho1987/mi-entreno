@@ -546,6 +546,9 @@ save();
 
 var tab = 'hoy', draft = null, pick = null, tmpBlocked = [];
 const hasEq = e => !S.gym.noEq.includes(e);
+// ejercicios de «peso corporal» que igual necesitan algo: barra, paralelas, banco, cajón, rueda, balón, etc.
+const NEEDS_GEAR = /dominada|remo invertido|fondos|skin the cat|muscle-up|front lever|colgad|colgar|toes to bar|\(en barra\)|rueda abdominal|balón|mochila|cajón|banco|comba|step-up|nórdico|copenhague|escalón|escaleras|pies elevados|manos elevadas|búlgar|hip thrust|dragon flag/i;
+const gearOk = x => !S.gym.noBar || x.e !== 'pc' || !NEEDS_GEAR.test(x.n);
 const okEx = x => hasEq(x.e) && !S.gym.ban.includes(x.id);
 let toastT = null;
 var undoFn = null;
@@ -1164,6 +1167,8 @@ function gapGen(f){ openGen(); gen.restore = {fs:gen.fs.slice(), min:gen.min}; g
 function openGen(){ if (gen.restore) { Object.assign(gen, gen.restore); delete gen.restore; } gen.eq = Object.keys(EQ).filter(hasEq); modal(`<h3>⚡ Generar rutina</h3><div id="gbody"></div>`); genBody(); }
 function togFocus(k){ togArr(gen.fs, k); if (k === 'hyb' && gen.fs.includes(k)) gen.wu = gen.pw = gen.fin = gen.abs = gen.cool = true;   // estructura híbrida completa (se puede quitar)
   if (k === 'prefut' && gen.fs.includes(k)) gen.goal = 'pf'; genBody(); }
+const soloBody = () => gen.eq.length === 1 && gen.eq[0] === 'pc';
+function toggleSoloBody(){ gen.eq = soloBody() ? Object.keys(EQ).filter(hasEq) : ['pc']; genBody(); }
 function genBody(){
   $('#gbody').innerHTML = `<label>Enfoque (puedes elegir varios para combinarlos)</label><div class="chips">${Object.entries(GEN).map(([k, [n]]) =>
       `<button class="chip ${gen.fs.includes(k) ? 'on' : ''}" onclick="togFocus('${k}')">${n}</button>`).join('')}</div>
@@ -1172,7 +1177,9 @@ function genBody(){
     <p class="muted">${GOAL[gen.goal].d[0].toUpperCase() + GOAL[gen.goal].d.slice(1)}.</p>
     ${progClash()}
     <label>Tu nivel</label><div class="chips">${Object.entries(LVN).map(([k, n]) => `<button class="chip ${gen.lvl == k ? 'on' : ''}" onclick="gen.lvl=${k};genBody()">${n}</button>`).join('')}</div>
-    <label>Equipo disponible ahora (toca para quitar) · <a class="link" style="cursor:pointer" onclick="openGym()">🏠 Mi gimnasio</a></label><div class="chips">${Object.entries(EQ).map(([k, v]) => `<button class="chip ${gen.eq.includes(k) ? 'on' : 'off'}" onclick="togArr(gen.eq,'${k}');genBody()">${v}</button>`).join('')}</div>
+    <label>Equipo disponible ahora (toca para quitar) · <a class="link" style="cursor:pointer" onclick="openGym()">🏠 Mi gimnasio</a></label><div class="chips">
+      <button class="chip ${soloBody() ? 'on' : ''}" onclick="toggleSoloBody()">🧍 Solo mi cuerpo</button>
+      <button class="chip ${S.gym.noBar ? 'off' : 'on'}" onclick="S.gym.noBar=!S.gym.noBar;save();genBody()">Tengo barra, paralelas o banco</button></div><div class="chips">${Object.entries(EQ).map(([k, v]) => `<button class="chip ${gen.eq.includes(k) ? 'on' : 'off'}" onclick="togArr(gen.eq,'${k}');genBody()">${v}</button>`).join('')}</div>
     <label>¿Cuánto tiempo tienes?</label><div class="chips">${[0, 30, 45, 60, 75, 90].map(m => `<button class="chip ${gen.min === m ? 'on' : ''}" onclick="gen.min=${m};genBody()">${m ? m + ' min' : 'Sin límite'}</button>`).join('')}</div>
     <label>Estructura por bloques</label><div class="chips">
       <button class="chip ${gen.wu ? 'on' : ''}" onclick="gen.wu=!gen.wu;genBody()">🔥 Calentamiento</button>
@@ -1211,7 +1218,7 @@ function doGen(){
   // rellena una ranura: elige el ejercicio adecuado a su papel, sin repetir y respetando equipo y nivel
   const add = (tok, eq, f, extra = {}) => {
     const [, p, sub, tr] = tok.match(/^([a-z]+)(?::([a-z]+))?(\d)?$/);
-    let c = allEx().filter(x => !x.v && x.p === p && !used.has(x.id) && !S.gym.ban.includes(x.id) && eq.includes(x.e));
+    let c = allEx().filter(x => !x.v && x.p === p && !used.has(x.id) && !S.gym.ban.includes(x.id) && eq.includes(x.e) && gearOk(x));
     if (lvl === 1) c = c.filter(x => lvlOf(x) < 3);   // el principiante nunca recibe movimientos de dificultad alta
     if (sub) { const s = c.filter(x => subOf(x) === sub); if (s.length || p === 'mob' || sub === 'iso') c = s; }
     if (tr) for (const t of [+tr, +tr + 1, +tr - 1, +tr + 2, +tr - 2]) { const s = c.filter(x => tierOf(x) === t); if (s.length) { c = s; break; } }
@@ -1242,7 +1249,7 @@ function doGen(){
   // ranura híbrida: un ejercicio al azar de la lista, con tu equipo y nivel
   const addHy = (slot, extra = {}) => {
     const [q, names] = HYBGEN[slot], no = HYBADV[lvl] || [];
-    const c = names.filter(n => !no.includes(n)).map(n => EX.find(x => x.n === n)).filter(x => x && !(lvl === 1 && lvlOf(x) === 3) && !used.has(x.id) && !S.gym.ban.includes(x.id) && baseEq.includes(x.e));
+    const c = names.filter(n => !no.includes(n)).map(n => EX.find(x => x.n === n)).filter(x => x && !(lvl === 1 && lvlOf(x) === 3) && !used.has(x.id) && !S.gym.ban.includes(x.id) && baseEq.includes(x.e) && gearOk(x));
     if (!c.length) return;
     const x = c[Math.floor(Math.random() * c.length)]; used.add(x.id);
     const cal = ['push','pull','legs'].includes(slot);
@@ -1286,8 +1293,10 @@ function doGen(){
   let warn = strF && nStr() < 3 && nStr() < full
     ? `⏱ Con ${gen.min} min ${nStr() === 1 ? 'queda' : 'quedan'} solo ${nStr()} ejercicio${nStr() === 1 ? '' : 's'} de fuerza${nPow ? ' (más ' + nPow + ' de potencia)' : ''}; sin límite serían ${full}. Para tener más: elige más tiempo${gen.wu || gen.pw || gen.fin || gen.abs || gen.cool ? ', quita bloques extra' : ''} o cambia el objetivo a uno con descansos más cortos.`
     : '';
+  const noPull = S.gym.noBar && fs.some(f => ['full','torso','tiron','cali','hyb'].includes(f)) && !items.some(i => ['th','tv'].includes(exById(i.exId).p));
   if (!warn && gen.min && est > gen.min) warn = `⏱ Con los bloques que elegiste la rutina dura ~${est} min (pediste ${gen.min}).`;
   if (gone.length) warn += (warn ? ' ' : '⏱ ') + `Para ajustar a ${gen.min} min quité por completo: ${gone.map(b => BLK[b].n.toLowerCase()).join(', ')}.`;
+  if (noPull) warn += (warn ? ' ' : '') + '⚠️ Sin barra ni bandas no hay ejercicios de tirón: hoy la espalda casi no se trabaja. Con una barra de puerta o una banda se resuelve.';
   if (gen.ss) {   // superseries solo entre grupos que no compiten (empuje/tirón/pierna); los principales pesados van solos en fuerza y potencia
     const str = it => bOf(it) === 'str' && STRP.includes(exById(it.exId).p);
     const side = it => { const x = exById(it.exId); return ['eh','ev','tri'].includes(x.p) || (x.p === 'lat' && subOf(x) === 'side') ? 'push' : ['th','tv','bi','lat'].includes(x.p) ? 'pull' : 'legs'; };
