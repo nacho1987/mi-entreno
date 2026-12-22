@@ -279,7 +279,23 @@ const HOW = {
     p:['Despegá un pie y la mano contraria y empezá a rotar.','Girá sobre el otro pie y bajá ese talón.','Estirá la pierna libre al frente, sin tocar el piso.','Llevá el codo libre atrás y volvé a beast.'],
     o:'Dejar caer la cadera. Mantenela arriba del piso, entre la mano y el pie de apoyo.', f:'Hacé el giro sin estirar la pierna.'}
 };
-const videoUrl = x => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(x.n + ' técnica ejercicio');
+// Video elegido para cada movimiento de Animal Flow (id de YouTube) y términos para buscar más
+const FLOWVID = {
+  'Beast: posición base (rodillas flotando)':['ezmtP7h0OTQ','static beast'],
+  'Beast: caminata hacia adelante y atrás':['ezmtP7h0OTQ','traveling beast'],
+  'Beast: alcance con una mano':['FjxAgd4-0IM','static beast limb lift'],
+  'Cangrejo: posición base (crab reach)':['UEZxSZWRiUE','crab reach'],
+  'Cangrejo: puente con alcance':['8VVX7FHdLTA','crab reach'],
+  'Simio (ape): sentadilla profunda con manos al suelo':['lkvN-N8Bj70','ape reach'],
+  'Simio: transición a beast':['lkvN-N8Bj70','ape to beast transition'],
+  'Escorpión (scorpion reach)':['U1l8Mf3-ig0','scorpion reach'],
+  'Switch: de cangrejo a beast':['nKjpW3ZW4Ko','underswitch crab to beast'],
+  'Underswitch':['4trbWiJJ3IE','underswitch'],
+  'Paso al frente (front step through)':['OyIlgg3yPAI','front step through'],
+  'Patada lateral (side kick through)':['xOmY4zm5em8','side kickthrough']
+};
+const ytSearch = q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+const videoUrl = x => FLOWVID[x.n] ? 'https://www.youtube.com/watch?v=' + FLOWVID[x.n][0] : ytSearch('cómo hacer ' + x.n + ' técnica correcta');
 const EQ = {barra:'Barra', manc:'Mancuernas', maq:'Máquina', polea:'Polea', smith:'Smith', kb:'Kettlebell', banda:'Banda', pc:'Peso corporal', balon:'Balón', conos:'Conos', cajon:'Cajón', med:'Balón medicinal'};
 const GYM_EQ = ['barra','manc','maq','polea','smith','kb','banda']; // equipo que puede estar ocupado
 const RAW = {
@@ -1525,7 +1541,8 @@ function exInfo(id){
   modal(`<h3>${esc(x.n)}</h3><p class="muted">${PAT[x.p]} · ${EQ[x.e]}${x.r ? ' · ' + esc(x.r) : ''}</p>
     ${TIPS[x.p] ? `<div class="tipbox">📖 ${esc(TIPS[x.p])}</div>` : ''}
     ${howHtml(x.n)}
-    <a class="link" href="${videoUrl(x)}" target="_blank" rel="noopener">▶ Ver videos de la técnica en YouTube</a>
+    <a class="link" href="${videoUrl(x)}" target="_blank" rel="noopener">▶ ${FLOWVID[x.n] ? 'Ver el video de este movimiento' : 'Ver videos de la técnica en YouTube'}</a>
+    ${FLOWVID[x.n] ? `<br><a class="link" href="${ytSearch('Animal Flow ' + FLOWVID[x.n][1] + ' tutorial')}" target="_blank" rel="noopener">🔎 Buscar más videos</a>` : ''}
     ${ladderOf(id) ? `<h2>Progresión (de fácil a difícil)</h2>${ladderOf(id).map((k, n) => `<div class="stat"><span class="${k === id ? 'last' : ''}" style="cursor:pointer" onclick="exInfo('${k}')">${n + 1}. ${esc(exById(k).n)}${k === id ? ' ◀' : ''}</span></div>`).join('')}` : ''}
     <label>📝 Mi nota (asiento, agarre, qué máquina…)<textarea class="inp" rows="2" placeholder="Ej: asiento en 4, agarre neutro" oninput="setNote('${id}',this.value)">${esc(S.notes[id] || '')}</textarea></label>
     ${!hasEq(x.e) ? `<p class="warnt">⚠️ Tu gimnasio no tiene ${EQ[x.e].toLowerCase()} (según «Mi gimnasio»).</p>` : ''}
